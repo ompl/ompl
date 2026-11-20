@@ -189,7 +189,8 @@ void ompl::binding::control::init_SimpleSetup(nb::module_ &m)
             "setPlannerAllocator", [](oc::SimpleSetup &ss, std::nullptr_t)
             { ss.setPlannerAllocator(ob::PlannerAllocator()); }, nb::arg("allocator").none())
 
-        // setup() keeps the GIL for Python callbacks that may not take it themselves; see PlannerSolve.h for solve.
+        // setup() keeps the GIL for Python callbacks that may not take it themselves; see Planner.solve for the
+        // release.
         .def(
             "solve",
             [](oc::SimpleSetup &ss, double time)

@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/fmt/BFMT.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -18,9 +17,6 @@ void ompl::binding::geometric::initPlannersFmt_BFMT(nb::module_ &m)
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
 
         // solve
-        .def("solve", ompl::binding::solveBinding<og::BFMT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::BFMT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
 
         // getPlannerData
         .def(

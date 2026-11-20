@@ -58,9 +58,6 @@ void ompl::binding::geometric::initPlannersPrm_PRM(nb::module_ &m)
         .def("setup", &PRM::setup)
         .def("clear", &PRM::clear)
         .def("clearQuery", &PRM::clearQuery)
-        .def("solve", ompl::binding::solveBinding<PRM>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<PRM>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def("getPlannerData", &PRM::getPlannerData, nb::arg("data"))
         .def("milestoneCount", &PRM::milestoneCount)
         .def("edgeCount", &PRM::edgeCount);

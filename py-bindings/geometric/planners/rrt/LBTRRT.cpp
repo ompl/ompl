@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/rrt/LBTRRT.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,9 +15,6 @@ void ompl::binding::geometric::initPlannersRrt_LBTRRT(nb::module_ &m)
 {
     nb::class_<og::LBTRRT, ob::Planner>(m, "LBTRRT")
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
-        .def("solve", ompl::binding::solveBinding<og::LBTRRT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::LBTRRT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::LBTRRT &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

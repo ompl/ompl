@@ -6,7 +6,6 @@
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
 #include "ConnectionFilter.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -36,9 +35,6 @@ void ompl::binding::geometric::initPlannersPrm_LazyPRM(nb::module_ &m)
     nb::class_<og::LazyPRM, ob::Planner>(m, "LazyPRM", nb::type_slots(LazyPRMConnectionFilter::slots))
         .def(nb::init<const ob::SpaceInformationPtr &, bool>(), nb::arg("si"), nb::arg("starStrategy") = false)
         .def(nb::init<const ob::PlannerData &, bool>(), nb::arg("data"), nb::arg("starStrategy") = false)
-        .def("solve", ompl::binding::solveBinding<og::LazyPRM>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::LazyPRM>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::LazyPRM &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

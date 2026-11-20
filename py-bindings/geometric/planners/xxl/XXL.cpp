@@ -5,7 +5,6 @@
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
 #include "PyGC.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -55,9 +54,6 @@ void ompl::binding::geometric::initPlannersXxl_XXL(nb::module_ &m)
     nb::class_<og::XXL, ob::Planner>(m, "XXL", nb::type_slots(xxl_slots))
         .def(nb::init<const ob::SpaceInformationPtr &, const og::XXLDecompositionPtr &>(), nb::arg("si"),
              nb::arg("decomp").none(false))
-        .def("solve", ompl::binding::solveBinding<og::XXL>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::XXL>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::XXL &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

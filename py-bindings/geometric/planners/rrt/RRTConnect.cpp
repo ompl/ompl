@@ -3,7 +3,6 @@
 #include <nanobind/stl/string.h>
 
 #include "ompl/geometric/planners/rrt/RRTConnect.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -21,8 +20,5 @@ void ompl::binding::geometric::initPlannersRrt_RRTConnect(nb::module_ &m)
         .def("getRange", &RRTConnect::getRange)
         .def("setup", &RRTConnect::setup)
         .def("clear", &RRTConnect::clear)
-        .def("solve", ompl::binding::solveBinding<RRTConnect>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<RRTConnect>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def("getPlannerData", &RRTConnect::getPlannerData, nb::arg("data"));
 }

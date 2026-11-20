@@ -25,9 +25,6 @@ void ompl::binding::geometric::initPlannersPrm_SPARStwo(nb::module_ &m)
                 self.constructRoadmap(ptc, stopOnMaxFail);
             },
             nb::arg("ptc"), nb::arg("stopOnMaxFail") = false)
-        .def("solve", ompl::binding::solveBinding<og::SPARStwo>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::SPARStwo>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::SPARStwo &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/informedtrees/EIRMstar.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,9 +15,6 @@ void ompl::binding::geometric::initPlannersInformedtrees_EIRMstar(nb::module_ &m
 {
     nb::class_<og::EIRMstar, og::EITstar>(m, "EIRMstar")
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
-        .def("solve", ompl::binding::solveBinding<og::EIRMstar>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::EIRMstar>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::EIRMstar &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

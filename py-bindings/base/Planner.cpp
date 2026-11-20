@@ -126,6 +126,7 @@ void ompl::binding::base::init_Planner(nb::module_ &m)
              static_cast<ob::ProblemDefinitionPtr &(ob::Planner::*)()>(&ob::Planner::getProblemDefinition))
         .def("setProblemDefinition", &ob::Planner::setProblemDefinition, nb::arg("pdef"))
         .def("getPlannerInputStates", &ob::Planner::getPlannerInputStates, nb::rv_policy::reference_internal)
+        // solve() runs without the GIL: planner threads (PRM solution checker, GoalLazySamples) call into Python.
         // A PlannerTerminationCondition is itself callable, so its overload has to come before the callable one.
         .def(
             "solve",

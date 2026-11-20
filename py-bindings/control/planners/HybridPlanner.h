@@ -13,7 +13,6 @@
 #include "ompl/base/SpaceInformation.h"
 #include "ompl/control/Control.h"
 #include "ompl/control/SpaceInformation.h"
-#include "PlannerSolve.h"
 #include "PyGC.h"
 
 namespace ompl::binding::control::hybrid
@@ -259,9 +258,6 @@ namespace ompl::binding::control::hybrid
 
         nb::class_<Planner, ob::Planner> cls(m, name, nb::type_slots(slots<Planner>));
         cls.def(nb::init<const oc::SpaceInformationPtr &>(), nb::arg("si"))
-            .def("solve", ompl::binding::solveBinding<Planner>(), nb::arg("what"))
-            .def("solve", ompl::binding::solveFnBinding<Planner>(), nb::arg("terminationConditionFn"),
-                 nb::arg("checkInterval") = 0.0)
             .def(
                 "getPlannerData", [](const Planner &self, ob::PlannerData &data) { self.getPlannerData(data); },
                 nb::arg("data"))

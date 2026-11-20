@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/pdst/PDST.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,9 +15,6 @@ void ompl::binding::geometric::initPlannersPdst_PDST(nb::module_ &m)
 {
     nb::class_<og::PDST, ob::Planner>(m, "PDST")
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
-        .def("solve", ompl::binding::solveBinding<og::PDST>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::PDST>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::PDST &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

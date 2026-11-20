@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/kpiece/LBKPIECE1.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -18,9 +17,6 @@ void ompl::binding::geometric::initPlannersKpiece_LBKPIECE1(nb::module_ &m)
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
 
         // solve
-        .def("solve", ompl::binding::solveBinding<og::LBKPIECE1>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::LBKPIECE1>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
 
         .def(
             "getPlannerData", [](const og::LBKPIECE1 &self, ob::PlannerData &data) { self.getPlannerData(data); },

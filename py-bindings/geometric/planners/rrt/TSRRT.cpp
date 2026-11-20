@@ -8,7 +8,6 @@
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
 #include "PyGC.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -90,9 +89,6 @@ void ompl::binding::geometric::initPlannersRrt_TSRRT(nb::module_ &m)
     nb::class_<og::TSRRT, ob::Planner>(m, "TSRRT", nb::type_slots(tsrrt_slots))
         .def(nb::init<const ob::SpaceInformationPtr &, const og::TaskSpaceConfigPtr &>(), nb::arg("si"),
              nb::arg("task_space"))
-        .def("solve", ompl::binding::solveBinding<og::TSRRT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::TSRRT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::TSRRT &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

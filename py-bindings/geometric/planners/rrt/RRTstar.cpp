@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/rrt/RRTstar.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -19,9 +18,6 @@ void ompl::binding::geometric::initPlannersRrt_RRTstar(nb::module_ &m)
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
 
         // solve
-        .def("solve", ompl::binding::solveBinding<og::RRTstar>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::RRTstar>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
 
         // getPlannerData
         .def(

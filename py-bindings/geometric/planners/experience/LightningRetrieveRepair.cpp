@@ -6,7 +6,6 @@
 #include "ompl/tools/lightning/LightningDB.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -18,9 +17,6 @@ void ompl::binding::geometric::initPlannersExperience_LightningRetrieveRepair(nb
 {
     nb::class_<og::LightningRetrieveRepair, ob::Planner>(m, "LightningRetrieveRepair")
         .def(nb::init<const ob::SpaceInformationPtr &, ot::LightningDBPtr>(), nb::arg("si"), nb::arg("experienceDB"))
-        .def("solve", ompl::binding::solveBinding<og::LightningRetrieveRepair>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::LightningRetrieveRepair>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::LightningRetrieveRepair &self, ob::PlannerData &data)
             { self.getPlannerData(data); }, nb::arg("data"))

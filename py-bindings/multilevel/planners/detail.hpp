@@ -13,7 +13,6 @@
 #include "ompl/multilevel/datastructures/PlannerMultiLevel.h"
 #include "ompl/multilevel/datastructures/Projection.h"
 #include "ompl/multilevel/datastructures/pathrestriction/FindSectionTypes.h"
-#include "PlannerSolve.h"
 
 namespace nb = nanobind;
 namespace ob = ompl::base;
@@ -68,9 +67,6 @@ namespace ompl::binding::multilevel::detail
                          return new PlannerT(siVec, projVec, type);
                      }),
                  nb::arg("si_vec"), nb::arg("proj_vec"), nb::arg("type") = "BundleSpacePlannerCustomProjection")
-            .def("solve", ompl::binding::solveBinding<PlannerT>(), nb::arg("what"))
-            .def("solve", ompl::binding::solveFnBinding<PlannerT>(), nb::arg("terminationConditionFn"),
-                 nb::arg("checkInterval") = 0.0)
             .def(
                 "getPlannerData", [](const PlannerT &self, ob::PlannerData &data) { self.getPlannerData(data); },
                 nb::arg("data"))

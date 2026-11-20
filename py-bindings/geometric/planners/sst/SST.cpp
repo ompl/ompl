@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/sst/SST.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,9 +15,6 @@ void ompl::binding::geometric::initPlannersSst_SST(nb::module_ &m)
 {
     nb::class_<og::SST, ob::Planner>(m, "SST")
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
-        .def("solve", ompl::binding::solveBinding<og::SST>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::SST>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::SST &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

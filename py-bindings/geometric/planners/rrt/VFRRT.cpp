@@ -7,7 +7,6 @@
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
 #include "PyGC.h"
-#include "PlannerSolve.h"
 #include "base/objectives/VectorField.h"
 #include "../../init.h"
 
@@ -73,9 +72,6 @@ void ompl::binding::geometric::initPlannersRrt_VFRRT(nb::module_ &m)
                double initial_lambda, unsigned int update_freq)
             { new (self) PyVFRRT(si, std::move(vf), exploration, initial_lambda, update_freq); },
             nb::arg("si"), nb::arg("vf"), nb::arg("exploration"), nb::arg("initial_lambda"), nb::arg("update_freq"))
-        .def("solve", ompl::binding::solveBinding<PyVFRRT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<PyVFRRT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const PyVFRRT &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

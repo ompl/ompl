@@ -6,7 +6,6 @@
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
 #include "ompl/base/OptimizationObjective.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -28,9 +27,6 @@ void ompl::binding::geometric::initPlannersRrt_RRT(nb::module_ &m)
         //             return self.solve(ptc);
         //         },
         //         nb::arg("ptc"))
-        .def("solve", ompl::binding::solveBinding<og::RRT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::RRT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
 
         // getPlannerData
         .def(

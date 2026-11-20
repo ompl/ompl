@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/rlrt/BiRLRT.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,9 +15,6 @@ void ompl::binding::geometric::initPlannersRlrt_BiRLRT(nb::module_ &m)
 {
     nb::class_<og::BiRLRT, ob::Planner>(m, "BiRLRT")
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
-        .def("solve", ompl::binding::solveBinding<og::BiRLRT>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::BiRLRT>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
         .def(
             "getPlannerData", [](const og::BiRLRT &self, ob::PlannerData &data) { self.getPlannerData(data); },
             nb::arg("data"))

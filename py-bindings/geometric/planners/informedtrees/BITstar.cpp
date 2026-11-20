@@ -5,7 +5,6 @@
 #include "ompl/geometric/planners/informedtrees/BITstar.h"
 #include "ompl/base/PlannerData.h"
 #include "ompl/base/PlannerTerminationCondition.h"
-#include "PlannerSolve.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -19,9 +18,6 @@ void ompl::binding::geometric::initPlannersInformedtrees_BITstar(nb::module_ &m)
              nb::arg("name") = "kBITstar")
 
         // solve
-        .def("solve", ompl::binding::solveBinding<og::BITstar>(), nb::arg("what"))
-        .def("solve", ompl::binding::solveFnBinding<og::BITstar>(), nb::arg("terminationConditionFn"),
-             nb::arg("checkInterval") = 0.0)
 
         // getPlannerData
         .def(
