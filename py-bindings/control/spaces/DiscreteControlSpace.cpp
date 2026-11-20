@@ -1,7 +1,6 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
-#include <iostream>
 #include <sstream>
 
 #include "ompl/control/spaces/DiscreteControlSpace.h"
@@ -44,7 +43,13 @@ void ompl::binding::control::initSpaces_DiscreteControlSpace(nb::module_ &m)
                 return oss.str();
             },
             nb::arg("control"))
-        .def("printSettings", [](const oc::DiscreteControlSpace &space) { space.printSettings(std::cout); })
+        .def("printSettings",
+             [](const oc::DiscreteControlSpace &space)
+             {
+                 std::ostringstream oss;
+                 space.printSettings(oss);
+                 return oss.str();
+             })
         .def("__repr__",
              [](const oc::DiscreteControlSpace &space)
              {

@@ -11,5 +11,5 @@ namespace om = ompl::multilevel;
 
 void ompl::binding::multilevel::initProjections_SE3RN_R3(nb::module_ &m)
 {
-    detail::bindFiberedProjection<om::Projection_SE3RN_R3>(m, "SE3RN_R3");
+    detail::bindFiberedProjection<om::Projection_SE3RN_R3>(m, "Projection_SE3RN_R3");
 }

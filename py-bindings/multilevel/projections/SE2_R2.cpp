@@ -11,5 +11,5 @@ namespace ml = ompl::multilevel;
 
 void ompl::binding::multilevel::initProjections_SE2_R2(nb::module_ &m)
 {
-    detail::bindFiberedProjection<ml::Projection_SE2_R2>(m, "ProjectionSE2R2");
+    detail::bindFiberedProjection<ml::Projection_SE2_R2>(m, "Projection_SE2_R2");
 }

@@ -8,6 +8,6 @@ namespace nb = nanobind;
 
 void ompl::binding::util::init_Exception(nb::module_ &m)
 {
-    // Not "Exception": `from ompl.util import *` would shadow the builtin. ompl/util.py keeps the old alias.
+    // Not "Exception": `from ompl.util import *` would shadow the builtin.
     nb::exception<ompl::Exception>(m, "OMPLException", PyExc_RuntimeError);
 }

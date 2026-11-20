@@ -121,10 +121,22 @@ void ompl::binding::base::init_ProjectionEvaluator(nb::module_ &m)
              nb::arg("dim"), nb::arg("cellSize"))
         .def("defaultCellSizes", &ompl::base::ProjectionEvaluator::defaultCellSizes)
         .def("setup", &ompl::base::ProjectionEvaluator::setup)
-        .def("printSettings", [](const ompl::base::ProjectionEvaluator &pe) { pe.printSettings(std::cout); })
+        .def("printSettings",
+             [](const ompl::base::ProjectionEvaluator &pe)
+             {
+                 std::ostringstream oss;
+                 pe.printSettings(oss);
+                 return oss.str();
+             })
         .def(
-            "printProjection", [](const ompl::base::ProjectionEvaluator &pe, Eigen::VectorXd projection)
-            { pe.printProjection(projection, std::cout); }, nb::arg("projection"))
+            "printProjection",
+            [](const ompl::base::ProjectionEvaluator &pe, Eigen::VectorXd projection)
+            {
+                std::ostringstream oss;
+                pe.printProjection(projection, oss);
+                return oss.str();
+            },
+            nb::arg("projection"))
         .def("mulCellSizes", &ompl::base::ProjectionEvaluator::mulCellSizes, "Multiply the cell sizes by a factor",
              nb::arg("factor"))
         .def("userConfigured", &ompl::base::ProjectionEvaluator::userConfigured)

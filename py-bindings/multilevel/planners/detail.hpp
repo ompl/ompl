@@ -40,7 +40,7 @@ namespace ompl::binding::multilevel::detail
     inline void checkLevels(const std::vector<ob::SpaceInformationPtr> &siVec)
     {
         if (siVec.empty())
-            throw nb::value_error("si_vec must name at least one level");
+            throw nb::value_error("siVec must name at least one level");
     }
 
     // The constructors already declare the levels; declareBundleSpaces() would add them a second time.
@@ -56,17 +56,17 @@ namespace ompl::binding::multilevel::detail
                          checkLevels(siVec);
                          return new PlannerT(siVec, type);
                      }),
-                 nb::arg("si_vec"), nb::arg("type") = "BundleSpacePlanner")
+                 nb::arg("siVec"), nb::arg("type") = "BundleSpacePlanner")
             .def(nb::new_(
                      [](std::vector<ob::SpaceInformationPtr> siVec,
                         std::vector<ompl::multilevel::ProjectionPtr> &projVec, const std::string &type)
                      {
                          checkLevels(siVec);
                          if (projVec.size() + 1 != siVec.size())
-                             throw nb::value_error("proj_vec needs one projection between each pair of levels");
+                             throw nb::value_error("projVec needs one projection between each pair of levels");
                          return new PlannerT(siVec, projVec, type);
                      }),
-                 nb::arg("si_vec"), nb::arg("proj_vec"), nb::arg("type") = "BundleSpacePlannerCustomProjection")
+                 nb::arg("siVec"), nb::arg("projVec"), nb::arg("type") = "BundleSpacePlannerCustomProjection")
             .def(
                 "getPlannerData", [](const PlannerT &self, ob::PlannerData &data) { self.getPlannerData(data); },
                 nb::arg("data"))

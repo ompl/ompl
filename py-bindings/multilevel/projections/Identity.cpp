@@ -11,5 +11,5 @@ namespace ml = ompl::multilevel;
 
 void ompl::binding::multilevel::initProjections_Identity(nb::module_ &m)
 {
-    detail::bindFiberedProjection<ml::Projection_Identity>(m, "ProjectionIdentity");
+    detail::bindFiberedProjection<ml::Projection_Identity>(m, "Projection_Identity");
 }
