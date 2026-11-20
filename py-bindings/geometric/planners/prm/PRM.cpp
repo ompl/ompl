@@ -3,7 +3,6 @@
 #include <nanobind/stl/string.h>
 
 #include "ompl/geometric/planners/prm/PRM.h"
-#include "ConnectionFilter.h"
 #include "PlannerSolve.h"
 #include "../../init.h"
 
@@ -11,33 +10,14 @@ namespace nb = nanobind;
 using namespace ompl::geometric;
 using namespace ompl::base;
 
-namespace
-{
-    struct PRMAccess : PRM
-    {
-        static const auto &states(PRM &planner)
-        {
-            return planner.*(&PRMAccess::stateProperty_);
-        }
-
-        static const ConnectionFilter &filter(PRM &planner)
-        {
-            return planner.*(&PRMAccess::connectionFilter_);
-        }
-    };
-
-    using PRMConnectionFilter = ompl::binding::geometric::ConnectionFilterBinding<PRM, PRMAccess>;
-}  // namespace
-
 void ompl::binding::geometric::initPlannersPrm_PRM(nb::module_ &m)
 {
     // TAG [og::PRM][Planner]
-    nb::class_<PRM, Planner>(m, "PRM", nb::type_slots(PRMConnectionFilter::slots))
+    nb::class_<PRM, Planner>(m, "PRM")
         .def(nb::init<const SpaceInformationPtr &, bool>(), nb::arg("si"), nb::arg("starStrategy") = false)
         .def("setMaxNearestNeighbors", &PRM::setMaxNearestNeighbors, nb::arg("k"))
         .def("getMaxNearestNeighbors", &PRM::getMaxNearestNeighbors)
         .def("setDefaultConnectionStrategy", &PRM::setDefaultConnectionStrategy)
-        .def("setConnectionFilter", &PRMConnectionFilter::set, nb::arg("connectionFilter").none())
         .def(
             "constructRoadmap",
             [](PRM &self, nb::handle what)

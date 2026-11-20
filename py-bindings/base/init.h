@@ -58,7 +58,6 @@ namespace ompl::binding::base
     void initGoals_GoalState(nanobind::module_ &m);
     void initGoals_GoalStates(nanobind::module_ &m);
     void initSamplers_BridgeTestValidStateSampler(nanobind::module_ &m);
-    void initSamplers_ConditionalStateSampler(nanobind::module_ &m);
     void initSamplers_DeterministicStateSampler(nanobind::module_ &m);
     void initSamplers_GaussianValidStateSampler(nanobind::module_ &m);
     void initSamplers_InformedStateSampler(nanobind::module_ &m);
