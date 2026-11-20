@@ -17,11 +17,13 @@ void ompl::binding::control::initPlannersLtl_LTLPlanner(nb::module_ &m)
              nb::arg("exploreTime") = 0.5)
         .def("clear", &oc::LTLPlanner::clear)
         .def("setup", &oc::LTLPlanner::setup)
-        .def("getTree",
-             [](oc::LTLPlanner &planner)
-             {
-                 std::vector<ob::State *> tree;
-                 planner.getTree(tree);
-                 return tree;
-             });
+        .def(
+            "getTree",
+            [](oc::LTLPlanner &planner)
+            {
+                std::vector<ob::State *> tree;
+                planner.getTree(tree);
+                return tree;
+            },
+            nb::rv_policy::reference_internal);
 }
