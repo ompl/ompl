@@ -336,6 +336,10 @@ namespace ompl
                 @e from or @e to. */
             virtual void interpolate(const State *from, const State *to, double t, State *state) const = 0;
 
+            /** \brief Get the value of @e t for which @e interpolate() takes a step of size @e range.
+                Returns 1 if @e from and @e to are within @e range of each other. */
+            virtual double stepFraction(const State *from, const State *to, double range) const;
+
             /** \brief Allocate an instance of the default uniform state sampler for this space */
             virtual StateSamplerPtr allocDefaultStateSampler() const = 0;
 

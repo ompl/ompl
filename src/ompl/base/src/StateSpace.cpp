@@ -999,6 +999,12 @@ unsigned int ompl::base::CompoundStateSpace::getDimension() const
     return dim;
 }
 
+double ompl::base::StateSpace::stepFraction(const State *from, const State *to, double range) const
+{
+    const double d = distance(from, to);
+    return (d > range) ? (range / d) : 1.;
+}
+
 double ompl::base::CompoundStateSpace::getMaximumExtent() const
 {
     double e = 0.0;
