@@ -124,10 +124,10 @@ ompl::geometric::RRTConnect::GrowState ompl::geometric::RRTConnect::growTree(Tre
 
     /* find state to add */
     base::State *dstate = rmotion->state;
-    double d = si_->distance(nmotion->state, rmotion->state);
-    if (d > maxDistance_)
+    const double fraction = si_->getStateSpace()->stepFraction(nmotion->state, rmotion->state, maxDistance_);
+    if (fraction < 1.)
     {
-        si_->getStateSpace()->interpolate(nmotion->state, rmotion->state, maxDistance_ / d, tgi.xstate);
+        si_->getStateSpace()->interpolate(nmotion->state, rmotion->state, fraction, tgi.xstate);
 
         /* Check whether the step went anywhere.
          * Interpolation can fail to move, as in constrained state spaces, and then the connect loop in solve() would

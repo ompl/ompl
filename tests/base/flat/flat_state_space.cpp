@@ -108,6 +108,19 @@ BOOST_AUTO_TEST_CASE(SanityChecksPassUnderTrajectoryCost)
     BOOST_CHECK_GT(std::abs(space->distance(from.get(), to.get()) - space->distance(to.get(), from.get())), 1e-6);
 }
 
+BOOST_AUTO_TEST_CASE(StepFraction)
+{
+    auto space = makeSpace();
+    ScopedState<> from(space), to(space);
+    setState(space.get(), from.get(), {-0.5, 0.1}, {0.2, -0.3});
+    setState(space.get(), to.get(), {0.6, -0.2}, {-0.1, 0.4});
+
+    const std::optional<FlatMotion> motion = space->steer(from.get(), to.get());
+    BOOST_REQUIRE(motion.has_value());
+    BOOST_CHECK_CLOSE(space->stepFraction(from.get(), to.get(), 0.25 * motion->duration()), 0.25, 1e-9);
+    BOOST_CHECK_EQUAL(space->stepFraction(from.get(), to.get(), 2. * motion->duration()), 1.);
+}
+
 BOOST_AUTO_TEST_CASE(RecycledStateMemoryGivesFreshMotions)
 {
     auto space = makeSpace();

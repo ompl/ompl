@@ -340,6 +340,13 @@ namespace ompl::base
         return steeringCost(state1, state2);
     }
 
+    double FlatStateSpace::stepFraction(const State *from, const State *to, double range) const
+    {
+        const std::optional<FlatMotion> motion = steer(from, to);
+        // on failed steering, go nowhere
+        return motion.has_value() ? std::min(1., range / motion->duration()) : 0.;
+    }
+
     void FlatStateSpace::interpolate(const State *from, const State *to, double t, State *state) const
     {
         bool firstTime = true;
