@@ -43,7 +43,6 @@
 #include <cmath>
 #include <random>
 #include <utility>
-#include <vector>
 
 using namespace ompl::base;
 
@@ -276,9 +275,9 @@ BOOST_AUTO_TEST_CASE(OptimalDurationIsTheCheapestDuration)
 
     // Only a few flat state pairs in a thousand put a second dip in the cost at order 2, so the trial count
     // gives this test something to find there.
-    // Above order 2 the slope of the cost is a polynomial of degree 6 or more, whose roots come from the
-    // companion matrix rather than a closed form.
-    for (const auto &[order, trials] : {std::pair{2u, 1000u}, std::pair{3u, 200u}, std::pair{4u, 200u}})
+    // Above order 2 the slope of the cost is a polynomial of degree 6 or more.
+    for (const auto &[order, trials] :
+         {std::pair{2u, 1000u}, std::pair{3u, 200u}, std::pair{4u, 200u}, std::pair{5u, 100u}, std::pair{6u, 100u}})
     {
         MinimumEffortSteering steering(order);
         FixedDurationSteering fixed(order, 1.);
@@ -410,25 +409,33 @@ BOOST_AUTO_TEST_CASE(DegenerateInputs)
 BOOST_AUTO_TEST_CASE(PeakSpeedBoundsTheCurve)
 {
     std::mt19937_64 engine(7u);
-    MinimumEffortSteering steering(ORDER);
 
-    for (unsigned int trial = 0; trial < 200u; ++trial)
+    // The squared speed peaks where a polynomial of degree 4k - 5 vanishes, a cubic at order 2 and above
+    // degree four from order 3 on.
+    for (const auto &[order, trials] :
+         {std::pair{2u, 200u}, std::pair{3u, 100u}, std::pair{4u, 100u}, std::pair{6u, 50u}})
     {
-        const auto motion = steering.steer(randomFlatState(engine), randomFlatState(engine));
-        BOOST_REQUIRE(motion.has_value());
-
-        const FlatMotion velocity = motion->derivative();
-        const double peak = motion->peakSpeed();
-
-        const unsigned int samples = 2001u;
-        double sampled = 0.;
-        for (unsigned int index = 0; index < samples; ++index)
+        MinimumEffortSteering steering(order);
+        for (unsigned int trial = 0; trial < trials; ++trial)
         {
-            const double t = motion->duration() * static_cast<double>(index) / (samples - 1.);
-            sampled = std::max(sampled, velocity.evaluate(t).norm());
-        }
+            const auto start = randomFlatState(engine, DIMENSION, order);
+            const auto end = randomFlatState(engine, DIMENSION, order);
+            const auto motion = steering.steer(start, end);
+            BOOST_REQUIRE(motion.has_value());
 
-        BOOST_CHECK_LE(sampled, peak * (1. + 1e-9));
-        BOOST_CHECK_GE(sampled, peak * (1. - 1e-4));
+            const FlatMotion velocity = motion->derivative();
+            const double peak = motion->peakSpeed();
+
+            const unsigned int samples = 2001u;
+            double sampled = 0.;
+            for (unsigned int index = 0; index < samples; ++index)
+            {
+                const double t = motion->duration() * static_cast<double>(index) / (samples - 1.);
+                sampled = std::max(sampled, velocity.evaluate(t).norm());
+            }
+
+            BOOST_CHECK_LE(sampled, peak * (1. + 1e-9));
+            BOOST_CHECK_GE(sampled, peak * (1. - 1e-4));
+        }
     }
 }

@@ -38,8 +38,6 @@
 
 #include "ompl/util/Exception.h"
 
-#include <Eigen/Eigenvalues>
-
 #include <boost/config.hpp>
 #include <boost/container/small_vector.hpp>
 #include <boost/math/constants/constants.hpp>
@@ -48,31 +46,131 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <initializer_list>
+#include <limits>
 #include <type_traits>
+#include <utility>
 
 namespace
 {
     /** \brief Ascending-power polynomial coefficients, held without touching the heap up to degree four. */
     using Coefficients = boost::container::small_vector<double, 5>;
 
-    /** \brief Real roots of a polynomial, held without touching the heap up to degree four. */
-    using Roots = boost::container::small_vector<double, 4>;
+    /** \brief Real roots of a polynomial. */
+    using Roots = boost::container::small_vector<double, 8>;  // avoid heap up to order 4
+
+    /** \brief Polynomial coefficients in either the power or the Bernstein basis. */
+    using CoefficientBuffer = boost::container::small_vector<double, 9>;  // avoid heap up to degree 8
+
+    /** \brief The value of a polynomial and its derivative at one point. */
+    struct Evaluation
+    {
+        double value, slope;
+    };
+
+    /** \brief The value and slope at \e s of the polynomial with coefficients \e c in ascending powers. */
+    Evaluation evaluateScaled(const CoefficientBuffer &c, double s)
+    {
+        Evaluation result{0., 0.};
+        for (auto i = c.size(); i-- > 0;)
+        {
+            result.slope = result.slope * s + result.value;
+            result.value = result.value * s + c[i];
+        }
+        return result;
+    }
+
+    /** \brief Get the number of sign changes in the coefficients of `b`, returning at most 2 (as all callers don't care
+     * if there are more). */
+    int signChanges2(const CoefficientBuffer &b)
+    {
+        int changes = 0;
+        int previous = 0;
+        for (const double value : b)
+        {
+            const int sign = (value > 0.) - (value < 0.);
+            if (sign == 0)
+                continue;
+            if (previous != 0 && sign != previous && ++changes == 2)
+                break;
+            previous = sign;
+        }
+        return changes;
+    }
+
+    /** \brief A subinterval of the unit interval with the Bernstein coefficients of a polynomial over it. */
+    struct Subinterval
+    {
+        /** \brief The Bernstein coefficients, one per power up to the degree. */
+        CoefficientBuffer bern_coeffs;
+
+        /** \brief The ends of the subinterval. */
+        double lo, hi;
+
+        /** \brief Split this subinterval at its midpoint into the two halves, in ascending order.
+
+            This runs de Casteljau's algorithm on the Bernstein coefficients.
+        */
+        std::pair<Subinterval, Subinterval> split() const
+        {
+            const std::size_t degree = bern_coeffs.size() - 1;
+            Subinterval left = *this, right = *this;
+            left.hi = right.lo = 0.5 * (lo + hi);
+            for (std::size_t r = 1; r <= degree; ++r)
+            {
+                for (std::size_t m = 0; m <= degree - r; ++m)
+                    right.bern_coeffs[m] = 0.5 * (right.bern_coeffs[m] + right.bern_coeffs[m + 1]);
+                left.bern_coeffs[r] = right.bern_coeffs[0];
+            }
+            return {std::move(left), std::move(right)};
+        }
+    };
+
+    /** \brief Append \e root, which is no less than any root so far, unless it lies within \e tolerance of the last
+        one. */
+    void pushCrossing(Roots &found, double root, double tolerance)
+    {
+        if (!found.empty() && root - found.back() <= tolerance)
+            return;
+        found.push_back(root);
+    }
+
+    /** \brief Find a root of the polynomial `c` between `lo` and `hi`, up to `tolerance` error via Newton's method.
+     *  Returns early if the search exceeds the provided interval, with the current best guess so far.
+     */
+    double polishScaled(const CoefficientBuffer &c, double lo, double hi, double tolerance)
+    {
+        const bool risingFromLo = evaluateScaled(c, lo).value < 0.;
+        double below = risingFromLo ? lo : hi;
+        double above = risingFromLo ? hi : lo;
+        double s = 0.5 * (lo + hi);
+        // Bisection alone needs at most this many steps to exhaust the mantissa of a double.
+        for (int step = 0; step < 128; ++step)
+        {
+            const Evaluation at = evaluateScaled(c, s);
+            if (at.value < 0.)
+                below = s;
+            else if (at.value > 0.)
+                above = s;
+            else
+                return s;
+            const double newton = s - at.value / at.slope;
+
+            const double next =
+                newton == s || (newton - below) * (newton - above) < 0. ? newton : 0.5 * (below + above);
+            const double moved = std::abs(next - s);
+            s = next;
+            if (moved <= tolerance)
+                break;
+        }
+        return s;
+    }
 
     /** \brief A polynomial in one variable, carrying one coefficient per power of that variable. */
     class Polynomial
     {
     public:
-        /** \brief The value of a polynomial and its derivative at one point. */
-        struct Evaluation
-        {
-            /** \brief The value of the polynomial. */
-            double value;
-
-            /** \brief The value of the derivative. */
-            double slope;
-        };
-
         /** \brief Construct the zero polynomial carrying \e size coefficients, for the caller to fill in
             through \ref operator[].
 
@@ -134,50 +232,129 @@ namespace
             return slope;
         }
 
-        /** \brief The real roots.
-
-            Degrees up to four go through closed forms and anything higher through the eigenvalues of the
-            companion matrix.
-            Every candidate gets refined and then checked against the polynomial, and the companion matrix
-            takes over whenever a closed form hands back something the polynomial doesn't vanish at, which
-            is how an ill-conditioned resolvent stays out of the answer.
-            A closed form that comes back empty hands over too, because a quartic whose resolvent declines
-            to split it looks from the outside like one with no roots at all.
-        */
-        Roots roots() const
+        /** \brief Get the real roots of this polynomial in \e (0, upper]. */
+        Roots positiveRoots(double upper = std::numeric_limits<double>::infinity()) const
         {
             const Eigen::Index degree = leadingDegree();
             if (degree < 1)
                 return {};
 
-            // Everything lands in one named result so the compiler can build it in the caller's storage.
-            Roots roots = closedFormRoots(degree);
+            if (degree > 4)
+            {
+                // use provided upper bound if given
+                if (std::isfinite(upper))
+                    return subdivisionRoots(upper);
+
+                // Fujiwara's bound on the size of a root.
+                // Compute the bound under a log transform to avoid fractional powers.
+                double logBound = -std::numeric_limits<double>::infinity();
+                for (Eigen::Index k = 1; k <= degree; ++k)
+                {
+                    const double ratio = std::abs(coefficients_[degree - k] / coefficients_[degree]);
+                    if (ratio > 0.)
+                    {
+                        const double scaled = k == degree ? 0.5 * ratio : ratio;
+                        logBound = std::max(logBound, std::log(scaled) / static_cast<double>(k));
+                    }
+                }
+                return subdivisionRoots(2. * std::exp(logBound));
+            }
+
+            Roots roots;
+            switch (degree)
+            {
+                case 1:
+                    roots = {-coefficients_[0] / coefficients_[1]};
+                    break;
+                case 2:
+                    roots = quadraticRoots(coefficients_[2], coefficients_[1], coefficients_[0]);
+                    break;
+                case 3:
+                    roots = cubicRoots(coefficients_[3], coefficients_[2], coefficients_[1], coefficients_[0]);
+                    break;
+                case 4:
+                    roots = quarticRoots(coefficients_[4], coefficients_[3], coefficients_[2], coefficients_[1],
+                                         coefficients_[0]);
+                    break;
+            }
             for (double &root : roots)
                 root = newton(root);
-            if (roots.empty() ||
-                !std::all_of(roots.begin(), roots.end(), [this](double root) { return vanishesAt(root); }))
-            {
-                roots = companionRoots(degree);
-                for (double &root : roots)
-                    root = newton(root);
-            }
+            roots.erase(std::remove_if(roots.begin(), roots.end(),
+                                       [upper](double root) { return !(root > 0.) || root > upper; }),
+                        roots.end());
             return roots;
         }
 
-        /** \brief Every strictly positive point at which the polynomial crosses from negative to positive.
-
-            The polynomial this runs on is the derivative of a cost, so an upward crossing is a local
-            minimum of that cost and a root the polynomial only touches is not.
-            Demanding the crossing also throws out the spurious roots that a repeated root at zero
-            produces.
+        /** \brief Get the points of \e (0, upper] where this polynomial changes sign, in ascending order.
+            This function may lose roots where the polynomial is tangent to the x-axis.
         */
-        Roots upwardCrossings() const
+        Roots subdivisionRoots(double upper) const
         {
-            Roots crossings = roots();
-            crossings.erase(std::remove_if(crossings.begin(), crossings.end(),
-                                           [this](double root) { return !(root > 0. && evaluate(root).slope > 0.); }),
-                            crossings.end());
-            return crossings;
+            Roots found;
+            const Eigen::Index degree = leadingDegree();
+            if (degree < 1 || !(upper > 0.) || !std::isfinite(upper))
+                return found;
+
+            // Scale to the unit interval so the subdivision tolerance is relative.
+            CoefficientBuffer scaled(degree + 1);
+            double scale = 1.;
+            for (Eigen::Index j = 0; j <= degree; ++j, scale *= upper)
+                scaled[j] = coefficients_[j] * scale;
+
+            // Dividing coefficient j by C(degree, j) and then summing up Pascal's triangle gives the Bernstein
+            // coefficients b_i = sum_j C(i, j) / C(degree, j) a_j.
+            Subinterval interval{CoefficientBuffer(degree + 1), 0., 1.};
+            double choose = 1.;
+            for (Eigen::Index j = 0; j <= degree; ++j)
+            {
+                interval.bern_coeffs[j] = scaled[j] / choose;
+                choose = choose * static_cast<double>(degree - j) / static_cast<double>(j + 1);
+            }
+            for (Eigen::Index k = 0; k < degree; ++k)
+                for (Eigen::Index i = degree; i > k; --i)
+                    interval.bern_coeffs[i] += interval.bern_coeffs[i - 1];
+
+            // Root isolation can't resolve a root more finely than a few rounding errors.
+            constexpr double tolerance = 1e-12;
+
+            // unrolled stack of subintervals to analyze
+            boost::container::small_vector<Subinterval, 48> stack;
+            stack.push_back(std::move(interval));
+            while (!stack.empty())
+            {
+                const Subinterval subinterval = std::move(stack.back());
+                stack.pop_back();
+                const CoefficientBuffer &b = subinterval.bern_coeffs;
+
+                // handle boundary case of root on split point
+                if (subinterval.lo > 0. && b.front() == 0.)
+                    pushCrossing(found, subinterval.lo, tolerance);
+
+                const int changes = signChanges2(b);
+                if (changes == 0)
+                    continue;
+
+                if (changes == 1 && b.front() != 0. && b.back() != 0. && (b.front() < 0.) != (b.back() < 0.))
+                {
+                    pushCrossing(found, polishScaled(scaled, subinterval.lo, subinterval.hi, tolerance), tolerance);
+                    continue;
+                }
+
+                const double mid = 0.5 * (subinterval.lo + subinterval.hi);
+                if (subinterval.hi - subinterval.lo <= tolerance)
+                {
+                    pushCrossing(found, mid, tolerance);
+                    continue;
+                }
+
+                auto [left, right] = subinterval.split();
+                stack.push_back(std::move(right));
+                stack.push_back(std::move(left));
+            }
+
+            for (double &root : found)
+                root *= upper;
+            return found;
         }
 
     private:
@@ -193,68 +370,19 @@ namespace
             return {coefficients_.data(), size()};
         }
 
-        /** \brief The index of the highest-power coefficient large enough next to the rest to lead, or
-            zero when nothing is left to solve.
-
-            A coefficient far below the largest one is the residue of a cancellation rather than a leading
-            term, and handing the root finder the degree it implies asks for roots that aren't there.
-        */
+        /** \brief Get the index of the highest nonzero coefficient, or zero for the zero polynomial.
+         */
         Eigen::Index leadingDegree() const
         {
-            if (size() < 2)
-                return 0;
-
-            const double scale = vector().cwiseAbs().maxCoeff();
-            if (scale == 0.)
-                return 0;
-
             Eigen::Index degree = size() - 1;
-            while (degree > 0 && std::abs(coefficients_[degree]) <= 1e-12 * scale)
+            while (degree > 0 && coefficients_[degree] == 0.)
                 --degree;
             return degree;
-        }
-
-        /** \brief Whether the polynomial vanishes at \e root to the precision its coefficients support. */
-        bool vanishesAt(double root) const
-        {
-            double value = 0.;
-            double scale = 0.;
-            for (Eigen::Index i = size() - 1; i >= 0; --i)
-            {
-                value = value * root + coefficients_[i];
-                scale = scale * std::abs(root) + std::abs(coefficients_[i]);
-            }
-            return std::abs(value) <= 1e-9 * scale;
-        }
-
-        /** \brief The roots the closed form for \e degree finds, or none for a degree above four.
-
-            \e degree has to be the index of a leading coefficient.
-        */
-        Roots closedFormRoots(Eigen::Index degree) const
-        {
-            switch (degree)
-            {
-                case 1:
-                    return {-coefficients_[0] / coefficients_[1]};
-                case 2:
-                    return quadraticRoots(coefficients_[2], coefficients_[1], coefficients_[0]);
-                case 3:
-                    return cubicRoots(coefficients_[3], coefficients_[2], coefficients_[1], coefficients_[0]);
-                case 4:
-                    return quarticRoots(coefficients_[4], coefficients_[3], coefficients_[2], coefficients_[1],
-                                        coefficients_[0]);
-                default:
-                    return {};
-            }
         }
 
         /** \brief Refine \e root with Newton's method, keeping it only while the residual shrinks. */
         double newton(double root) const
         {
-            // Companion matrix eigenvalues carry a small backward error against the matrix rather than
-            // against the polynomial, so without this the roots above degree four come back wrong often
-            // enough to matter.
             // The step budget stops at three because a shrinking residual stops shrinking by then for all
             // but a few candidates in a thousand.
             const int budget = 3;
@@ -273,29 +401,6 @@ namespace
                 atBest = atCandidate;
             }
             return best;
-        }
-
-        /** \brief The roots read off the eigenvalues of the companion matrix of the polynomial truncated
-            to \e degree, which has to be the index of a leading coefficient.
-            Roots with an imaginary part are dropped. */
-        Roots companionRoots(Eigen::Index degree) const
-        {
-            Eigen::MatrixXd companion = Eigen::MatrixXd::Zero(degree, degree);
-            companion.col(degree - 1) = -vector().head(degree) / coefficients_[degree];
-            if (degree > 1)
-                companion.block(1, 0, degree - 1, degree - 1).setIdentity();
-
-            const Eigen::EigenSolver<Eigen::MatrixXd> solver(companion, false);
-            const auto &values = solver.eigenvalues();
-
-            Roots roots;
-            for (Eigen::Index i = 0; i < values.size(); ++i)
-            {
-                const std::complex<double> &value = values[i];
-                if (std::abs(value.imag()) <= 1e-8 * (1. + std::abs(value.real())))
-                    roots.push_back(value.real());
-            }
-            return roots;
         }
 
         /** \brief The roots of \f$b t^2 + c t + d\f$, where \e b is nonzero. */
@@ -696,9 +801,8 @@ namespace ompl::base
         }
 
         double peak = std::max(speedSquared(0.), speedSquared(duration_));
-        for (double t : speedSquared.derivative().roots())
-            if (t > 0. && t < duration_)
-                peak = std::max(peak, speedSquared(t));
+        for (double t : speedSquared.derivative().positiveRoots(duration_))
+            peak = std::max(peak, speedSquared(t));
         return std::sqrt(std::max(peak, 0.));
     }
 
@@ -881,12 +985,12 @@ namespace ompl::base
         const Effort effort(effortForm_, from, to);
         const Polynomial slope = effort.slope(rho_);
 
-        // The slope can cross upward more than once, which puts several local minima on J, so each crossing
+        // The slope can cross upward more than once, which puts several local minima on J, so each root
         // gets priced and the cheapest one wins.
         // Taking the first crossing instead would sometimes charge several times what the motion needs to
         // cost, and an optimizing planner would steer through it believing the price.
         std::optional<OptimalDuration> best;
-        for (double t : slope.upwardCrossings())
+        for (double t : slope.positiveRoots())
         {
             const double cost = effort.cost(t, rho_);
             if (!best.has_value() || cost < best->cost)
@@ -981,28 +1085,25 @@ namespace ompl::base
 
         double low = std::min(idealWinding(0.), idealWinding(horizon));
         double high = std::max(idealWinding(0.), idealWinding(horizon));
-        for (double t : idealWinding.derivative().roots())
-            if (t > 0. && t < horizon)
-            {
-                low = std::min(low, idealWinding(t));
-                high = std::max(high, idealWinding(t));
-            }
+        for (double t : idealWinding.derivative().positiveRoots(horizon))
+        {
+            low = std::min(low, idealWinding(t));
+            high = std::max(high, idealWinding(t));
+        }
         // A non-finite ideal winding ends the search rather than spinning forever.
         if (!std::isfinite(low) || !std::isfinite(high))
             return changes;
 
-        Roots crossings;
+        Roots crossings{horizon};
         for (double halfway = std::ceil(low - 0.5) + 0.5; halfway < high; halfway += 1.)
         {
             Polynomial shifted = idealWinding;
             shifted[0] -= halfway;
-            for (double t : shifted.roots())
-                if (t > 0. && t < horizon)
-                    crossings.push_back(t);
+            for (double t : shifted.positiveRoots(horizon))
+                crossings.push_back(t);
         }
         std::sort(crossings.begin(), crossings.end());
         crossings.erase(std::unique(crossings.begin(), crossings.end()), crossings.end());
-        crossings.push_back(horizon);
 
         // The nearest winding stays constant between two neighboring crossings, so rounding the ideal winding
         // at the midpoint between them gives the winding for that whole interval.
