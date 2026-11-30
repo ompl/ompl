@@ -165,8 +165,9 @@ namespace ompl
                 return si_->distance(a->state, b->state);
             }
 
-            /** \brief Grow a tree towards a random state */
-            GrowState growTree(TreeData &tree, TreeGrowingInfo &tgi, Motion *rmotion);
+            /** \brief Grow a tree towards a random state, starting from \e from, or from the motion nearest to
+                \e rmotion when \e from is null */
+            GrowState growTree(TreeData &tree, TreeGrowingInfo &tgi, Motion *rmotion, Motion *from = nullptr);
 
             /** \brief State sampler */
             base::StateSamplerPtr sampler_;
