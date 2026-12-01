@@ -38,6 +38,8 @@
 // A quadrotor's flat output is its position and its yaw, so the flat output space here is R^3 and SO(2)
 // side by side, and yaw wraps around.
 // The rotor forces can then be derived from the flat output state and its derivatives.
+// This demonstration plans at order 4, which allows the planner to control only the thrust and body torques on the
+// system.
 
 #include <cmath>
 #include <iostream>
@@ -61,7 +63,7 @@ namespace og = ompl::geometric;
 
 namespace
 {
-    constexpr unsigned int ORDER = 2;
+    constexpr unsigned int ORDER = 4;
     constexpr double SOLVE_SECONDS = 10.;
     constexpr double GRAVITY = 9.81;
 
@@ -71,6 +73,22 @@ namespace
     /// The quadrotor's limits on speed along each axis and on yaw rate.
     constexpr double SPEED_LIMIT = 3.;      // m/s
     constexpr double YAW_RATE_LIMIT = 1.5;  // rad/s
+
+    /// The limits on acceleration and jerk along each axis, and on yaw acceleration and yaw jerk.
+    constexpr double ACCELERATION_LIMIT = 6.;      // m/s^2
+    constexpr double YAW_ACCELERATION_LIMIT = 4.;  // rad/s^2
+    constexpr double JERK_LIMIT = 30.;             // m/s^3
+    constexpr double YAW_JERK_LIMIT = 20.;         // rad/s^3
+
+    /// Weights for distances between states.
+    /// Tuned for planning at order 4.
+    constexpr double DISTANCE_WEIGHTS[ORDER] = {1., 0.3, 0.1, 0.03};
+
+    /// Scales for reducing the distribution of sampled states.
+    constexpr double SAMPLE_SCALES[ORDER - 1] = {0.3, 0.2, 0.1};
+
+    /// The longest step of the planner, in seconds along the steering motion.
+    constexpr double PLANNER_RANGE = 0.4;
 
     /// The room runs 10 meters on a side and 4 meters up.
     constexpr double HALF_WIDTH = 5.;
@@ -117,6 +135,42 @@ namespace
             ->values;
     }
 
+    /// A state sampler that only samples small values of velocity, jerk, and acceleration according to \ref
+    /// SAMPLE_SCALES.
+    class MySampler : public ob::StateSampler
+    {
+    public:
+        explicit MySampler(const ob::FlatStateSpace *space)
+          : ob::StateSampler(space), uniform_(space->allocDefaultStateSampler())
+        {
+        }
+
+        void sampleUniform(ob::State *state) override
+        {
+            uniform_->sampleUniform(state);
+            auto *compound = state->as<ob::CompoundState>();
+            for (unsigned int level = 1; level < ORDER; ++level)
+            {
+                double *values = compound->as<ob::RealVectorStateSpace::StateType>(level)->values;
+                for (unsigned int i = 0; i < 4; ++i)
+                    values[i] *= SAMPLE_SCALES[level - 1];
+            }
+        }
+
+        void sampleUniformNear(ob::State *state, const ob::State *near, double distance) override
+        {
+            uniform_->sampleUniformNear(state, near, distance);
+        }
+
+        void sampleGaussian(ob::State *state, const ob::State *mean, double stdDev) override
+        {
+            uniform_->sampleGaussian(state, mean, stdDev);
+        }
+
+    private:
+        ob::StateSamplerPtr uniform_;
+    };
+
     /// Hover at \e x, \e y, \e z facing \e yaw.
     void hover(const ob::FlatStateSpace *space, ob::State *state, double x, double y, double z, double yaw)
     {
@@ -147,15 +201,27 @@ int main()
 
     auto space = std::make_shared<ob::FlatStateSpace>(output, ORDER);
 
-    ob::RealVectorBounds rates(4);
-    for (unsigned int i = 0; i < 3; ++i)
+    // Bound every derivative level by a limit along each axis and another on yaw.
+    const auto bound = [&space](unsigned int level, double limit, double yawLimit)
     {
-        rates.setLow(i, -SPEED_LIMIT);
-        rates.setHigh(i, SPEED_LIMIT);
-    }
-    rates.setLow(3, -YAW_RATE_LIMIT);
-    rates.setHigh(3, YAW_RATE_LIMIT);
-    space->getDerivativeSpace(1u)->setBounds(rates);
+        ob::RealVectorBounds bounds(4);
+        for (unsigned int i = 0; i < 3; ++i)
+        {
+            bounds.setLow(i, -limit);
+            bounds.setHigh(i, limit);
+        }
+        bounds.setLow(3, -yawLimit);
+        bounds.setHigh(3, yawLimit);
+        space->getDerivativeSpace(level)->setBounds(bounds);
+    };
+    bound(1u, SPEED_LIMIT, YAW_RATE_LIMIT);
+    bound(2u, ACCELERATION_LIMIT, YAW_ACCELERATION_LIMIT);
+    bound(3u, JERK_LIMIT, YAW_JERK_LIMIT);
+
+    for (unsigned int level = 0; level < ORDER; ++level)
+        space->setSubspaceWeight(level, DISTANCE_WEIGHTS[level]);
+    space->setStateSamplerAllocator([](const ob::StateSpace *flat)
+                                    { return std::make_shared<MySampler>(flat->as<ob::FlatStateSpace>()); });
 
     og::SimpleSetup setup(space);
 
@@ -176,7 +242,9 @@ int main()
     setup.setStartAndGoalStates(start, goal);
 
     // RRTConnect supports asymmetric edges.
-    setup.setPlanner(std::make_shared<og::RRTConnect>(setup.getSpaceInformation()));
+    auto planner = std::make_shared<og::RRTConnect>(setup.getSpaceInformation());
+    planner->setRange(PLANNER_RANGE);
+    setup.setPlanner(planner);
 
     if (setup.solve(SOLVE_SECONDS) != ob::PlannerStatus::EXACT_SOLUTION)
     {
