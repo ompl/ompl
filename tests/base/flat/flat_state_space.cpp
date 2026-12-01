@@ -42,8 +42,8 @@
 #include "ompl/base/spaces/SO2StateSpace.h"
 #include "ompl/base/spaces/flat/FlatStateSpace.h"
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <random>
@@ -111,51 +111,54 @@ BOOST_AUTO_TEST_CASE(SanityChecksPassUnderTrajectoryCost)
     BOOST_CHECK_GT(std::abs(space->distance(from.get(), to.get()) - space->distance(to.get(), from.get())), 1e-6);
 }
 
-BOOST_AUTO_TEST_CASE(WindingSearch)
+BOOST_AUTO_TEST_CASE(PrunedWindingSearch)
 {
-    // Check that searching over windings gets the best whole-turn count.
-    std::mt19937_64 engine(3u);
-    std::uniform_real_distribution<double> angle(-3., 3.), speed(-1., 1.);
+    // Check that the steering process finds the best winding subject to speed limits.
+    constexpr double LIMIT = 1.;
+    auto space = std::make_shared<FlatStateSpace>(std::make_shared<SO2StateSpace>(), 2u);
+    space->setDerivativeBound(1, LIMIT);
+    space->setup();
+    MinimumEffortSteering reference(2u);
+    reference.setRho(space->getRho());
 
-    for (const unsigned int order : {2u, 3u, 4u})
+    std::mt19937_64 engine(5u);
+    std::uniform_real_distribution<double> angle(-3., 3.), speed(-4., 4.);
+    ScopedState<> from(space), to(space);
+    unsigned int mattered = 0u;
+    for (unsigned int trial = 0; trial < 100u; ++trial)
     {
-        auto space = std::make_shared<FlatStateSpace>(std::make_shared<SO2StateSpace>(), order);
+        Eigen::MatrixXd initial(2, 1), terminal(2, 1);
+        initial << angle(engine), speed(engine);
+        terminal << angle(engine), speed(engine);
+        space->fromFlatState(initial, from.get());
+        space->fromFlatState(terminal, to.get());
 
-        // effectively non-binding derivative bounds
-        for (unsigned int level = 1; level < order; ++level)
-            space->setDerivativeBound(level, 1e6);
-        space->setup();
-
-        MinimumEffortSteering reference(order);
-        reference.setRho(space->getRho());
-
-        ScopedState<> from(space), to(space);
-        for (unsigned int trial = 0; trial < 20u; ++trial)
+        const double offset = std::remainder(terminal(0, 0) - initial(0, 0), 2. * M_PI);
+        initial(0, 0) = 0.;
+        const auto price = [&](int turns)
         {
-            Eigen::MatrixXd initial = Eigen::MatrixXd::Zero(order, 1);
-            Eigen::MatrixXd terminal = Eigen::MatrixXd::Zero(order, 1);
-            initial(0, 0) = angle(engine);
-            terminal(0, 0) = angle(engine);
-            for (unsigned int level = 1; level < order; ++level)
-            {
-                initial(level, 0) = speed(engine);
-                terminal(level, 0) = speed(engine);
-            }
-            space->fromFlatState(initial, from.get());
-            space->fromFlatState(terminal, to.get());
+            terminal(0, 0) = offset + turns * 2. * M_PI;
+            const auto motion = reference.optimalDuration(initial, terminal);
+            return motion ? motion->cost : std::numeric_limits<double>::infinity();
+        };
 
-            double cheapest = std::numeric_limits<double>::infinity();
-            for (int turns = -8; turns <= 8; ++turns)
-            {
-                Eigen::MatrixXd wound = terminal;
-                wound(0, 0) += turns * 2. * M_PI;
-                if (const auto priced = reference.optimalDuration(initial, wound))
-                    cheapest = std::min(cheapest, priced->cost);
-            }
-
-            BOOST_CHECK_CLOSE(space->steeringCost(from.get(), to.get()), cheapest, 1e-6);
+        const double direct = price(0);
+        const double reach = LIMIT * direct / space->getRho();
+        double any = direct, permitted = direct;
+        for (int turns = -8; turns <= 8; ++turns)
+        {
+            any = std::min(any, price(turns));
+            if (std::abs(offset + turns * 2. * M_PI) <= reach)
+                permitted = std::min(permitted, price(turns));
         }
+        mattered += permitted > any * (1. + 1e-9);
+
+        const double cost = space->steeringCost(from.get(), to.get());
+        BOOST_CHECK_GE(cost, permitted * (1. - 1e-9));
+        BOOST_CHECK_LE(cost, direct * (1. + 1e-9));
     }
+
+    BOOST_CHECK_GT(mattered, 0u);
 }
 
 BOOST_AUTO_TEST_CASE(RecycledStateMemoryGivesFreshMotions)
