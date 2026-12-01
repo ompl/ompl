@@ -54,6 +54,7 @@
 #include <ompl/base/spaces/flat/FlatTrajectory.h>
 #include <ompl/base/spaces/RealVectorStateSpace.h>
 #include <ompl/base/spaces/SO2StateSpace.h>
+#include <ompl/datastructures/NearestNeighborsSqrtApprox.h>
 #include <ompl/geometric/PathSimplifier.h>
 #include <ompl/geometric/SimpleSetup.h>
 #include <ompl/geometric/planners/rrt/RRTConnect.h>
@@ -244,6 +245,8 @@ int main()
     // RRTConnect supports asymmetric edges.
     auto planner = std::make_shared<og::RRTConnect>(setup.getSpaceInformation());
     planner->setRange(PLANNER_RANGE);
+    // approximate nearest neighbors costs far less per query than GNAT and RRT tolerates the inexactness
+    planner->setNearestNeighbors<ompl::NearestNeighborsSqrtApprox>();
     setup.setPlanner(planner);
 
     if (setup.solve(SOLVE_SECONDS) != ob::PlannerStatus::EXACT_SOLUTION)

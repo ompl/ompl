@@ -22,6 +22,7 @@ NB_MODULE(_ompl, m)
     ompl::binding::base::init_ValidStateSampler(base);
     ompl::binding::base::init_Constraint(base);
     ompl::binding::base::init_Path(base);
+    ompl::binding::base::init_NearestNeighborsType(base);
     ompl::binding::base::init_Planner(base);
     ompl::binding::base::init_PlannerData(base);
     ompl::binding::base::init_PlannerDataStorage(base);
