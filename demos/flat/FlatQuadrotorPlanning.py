@@ -199,6 +199,8 @@ def plan(seed=None):
     # RRTConnect supports asymmetric edges.
     planner = og.RRTConnect(setup.getSpaceInformation())
     planner.setRange(PLANNER_RANGE)
+    # approximate nearest neighbors costs far less per query than GNAT and RRT tolerates the inexactness
+    planner.setNearestNeighbors(ob.NearestNeighborsType.SQRT_APPROX)
     setup.setPlanner(planner)
 
     if setup.solve(SOLVE_SECONDS) != ob.PlannerStatus.EXACT_SOLUTION:
