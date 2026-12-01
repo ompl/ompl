@@ -39,11 +39,14 @@
 
 #include "ompl/base/ScopedState.h"
 #include "ompl/base/SpaceInformation.h"
+#include "ompl/base/spaces/SO2StateSpace.h"
 #include "ompl/base/spaces/flat/FlatStateSpace.h"
 
 #include <cmath>
+#include <algorithm>
 #include <limits>
 #include <optional>
+#include <random>
 #include <thread>
 #include <vector>
 
@@ -106,6 +109,53 @@ BOOST_AUTO_TEST_CASE(SanityChecksPassUnderTrajectoryCost)
 
     // Edges run forward in time, so the two directions cost different amounts.
     BOOST_CHECK_GT(std::abs(space->distance(from.get(), to.get()) - space->distance(to.get(), from.get())), 1e-6);
+}
+
+BOOST_AUTO_TEST_CASE(WindingSearch)
+{
+    // Check that searching over windings gets the best whole-turn count.
+    std::mt19937_64 engine(3u);
+    std::uniform_real_distribution<double> angle(-3., 3.), speed(-1., 1.);
+
+    for (const unsigned int order : {2u, 3u, 4u})
+    {
+        auto space = std::make_shared<FlatStateSpace>(std::make_shared<SO2StateSpace>(), order);
+
+        // effectively non-binding derivative bounds
+        for (unsigned int level = 1; level < order; ++level)
+            space->setDerivativeBound(level, 1e6);
+        space->setup();
+
+        MinimumEffortSteering reference(order);
+        reference.setRho(space->getRho());
+
+        ScopedState<> from(space), to(space);
+        for (unsigned int trial = 0; trial < 20u; ++trial)
+        {
+            Eigen::MatrixXd initial = Eigen::MatrixXd::Zero(order, 1);
+            Eigen::MatrixXd terminal = Eigen::MatrixXd::Zero(order, 1);
+            initial(0, 0) = angle(engine);
+            terminal(0, 0) = angle(engine);
+            for (unsigned int level = 1; level < order; ++level)
+            {
+                initial(level, 0) = speed(engine);
+                terminal(level, 0) = speed(engine);
+            }
+            space->fromFlatState(initial, from.get());
+            space->fromFlatState(terminal, to.get());
+
+            double cheapest = std::numeric_limits<double>::infinity();
+            for (int turns = -8; turns <= 8; ++turns)
+            {
+                Eigen::MatrixXd wound = terminal;
+                wound(0, 0) += turns * 2. * M_PI;
+                if (const auto priced = reference.optimalDuration(initial, wound))
+                    cheapest = std::min(cheapest, priced->cost);
+            }
+
+            BOOST_CHECK_CLOSE(space->steeringCost(from.get(), to.get()), cheapest, 1e-6);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(RecycledStateMemoryGivesFreshMotions)

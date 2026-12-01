@@ -278,11 +278,31 @@ namespace ompl::base
         const std::vector<double> &periods = chart_->getPeriods();
         std::vector<Change> changes;
         const double horizon = cheapest->cost / steering_.getRho();
+
+        // Use the speed limit to bound the number of windings to check.
+        const RealVectorBounds *speed = componentCount_ > 1 ? &getDerivativeSpace(1)->getBounds() : nullptr;
+
         for (unsigned int axis = 0; axis < outputDimension_; ++axis)
-            if (periods[axis] > 0.)
-                for (const MinimumEffortSteering::WindingChange &change :
-                     steering_.windingChanges(initial, terminal, axis, periods[axis], horizon))
+        {
+            const double period = periods[axis];
+            if (period == 0.)
+                continue;
+
+            // absolute speed limit
+            const double limit = speed ? std::max(std::abs(speed->low[axis]), std::abs(speed->high[axis])) : 0.;
+
+            const double reach = limit > 0. ? limit * horizon : std::numeric_limits<double>::infinity();
+
+            // the distance from the start to the nearest copy of the goal
+            const double offset = terminal(0, axis);
+            const double maxWinding = (reach + std::abs(offset)) / period;
+
+            // check all windings that are accepted by the speed limit
+            const auto windingChanges = steering_.windingChanges(initial, terminal, axis, period, horizon, maxWinding);
+            for (const MinimumEffortSteering::WindingChange &change : windingChanges)
+                if (std::abs(offset + change.winding * period) <= reach)
                     changes.push_back(Change{change.time, axis, change.winding});
+        }
 
         if (changes.empty())
             return cheapest;
