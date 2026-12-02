@@ -48,6 +48,8 @@
 
 namespace ompl::base
 {
+    class FlatStateSpace;
+
     /** \brief The polynomial curve joining one pair of flat states of a differentially flat system.
 
         A motion spans a single edge, the way a straight line spans one in a Euclidean state space, and a
@@ -338,6 +340,15 @@ namespace ompl::base
         FlatMotion motion(const Eigen::Ref<const Eigen::MatrixXd> &from, const Eigen::Ref<const Eigen::MatrixXd> &to,
                           double duration) const;
 
+        std::optional<FlatMotion> steer(const Eigen::Ref<const Eigen::MatrixXd> &from,
+                                        const Eigen::Ref<const Eigen::MatrixXd> &to) const override;
+
+        std::optional<double> steeringCost(const Eigen::Ref<const Eigen::MatrixXd> &from,
+                                           const Eigen::Ref<const Eigen::MatrixXd> &to) const override;
+
+    private:
+        friend class FlatStateSpace;
+
         /** \brief A duration at which the cheapest number of extra periods for one wrapping coordinate changes. */
         struct WindingChange
         {
@@ -357,17 +368,13 @@ namespace ompl::base
             grows.
             Each change holds from its time until the next change, and zero extra periods holds before the
             first one.
+
+            This function may skip reporting winding changes beyond \e maxWinding loops.
         */
         boost::container::small_vector<WindingChange, 4> windingChanges(const Eigen::Ref<const Eigen::MatrixXd> &from,
                                                                         const Eigen::Ref<const Eigen::MatrixXd> &to,
                                                                         unsigned int axis, double period,
-                                                                        double horizon) const;
-
-        std::optional<FlatMotion> steer(const Eigen::Ref<const Eigen::MatrixXd> &from,
-                                        const Eigen::Ref<const Eigen::MatrixXd> &to) const override;
-
-        std::optional<double> steeringCost(const Eigen::Ref<const Eigen::MatrixXd> &from,
-                                           const Eigen::Ref<const Eigen::MatrixXd> &to) const override;
+                                                                        double horizon, double maxWinding) const;
     };
 }  // namespace ompl::base
 
