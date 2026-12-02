@@ -34,6 +34,7 @@
 
 /* Author: Clayton W. Ramsey */
 
+#include <boost/math/constants/constants.hpp>
 #define BOOST_TEST_MODULE "FlatStateSpace"
 #include <boost/test/unit_test.hpp>
 
@@ -133,11 +134,11 @@ BOOST_AUTO_TEST_CASE(PrunedWindingSearch)
         space->fromFlatState(initial, from.get());
         space->fromFlatState(terminal, to.get());
 
-        const double offset = std::remainder(terminal(0, 0) - initial(0, 0), 2. * M_PI);
+        const double offset = std::remainder(terminal(0, 0) - initial(0, 0), boost::math::constants::tau<double>());
         initial(0, 0) = 0.;
         const auto price = [&](int turns)
         {
-            terminal(0, 0) = offset + turns * 2. * M_PI;
+            terminal(0, 0) = offset + turns * boost::math::constants::tau<double>();
             const auto motion = reference.optimalDuration(initial, terminal);
             return motion ? motion->cost : std::numeric_limits<double>::infinity();
         };
