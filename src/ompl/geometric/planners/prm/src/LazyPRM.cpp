@@ -332,6 +332,8 @@ ompl::base::PlannerStatus ompl::geometric::LazyPRM::solve(const base::PlannerTer
     unsigned long int nrStartStates = boost::num_vertices(g_);
     OMPL_INFORM("%s: Starting planning with %lu states already in datastructure", getName().c_str(), nrStartStates);
 
+    const base::ReportIntermediateSolutionFn intermediateSolutionCallback = pdef_->getIntermediateSolutionCallback();
+
     bestCost_ = opt_->infiniteCost();
     base::State *workState = si_->allocState();
     std::pair<std::size_t, std::size_t> startGoalPair;
@@ -375,17 +377,22 @@ ompl::base::PlannerStatus ompl::geometric::LazyPRM::solve(const base::PlannerTer
             {
                 someSolutionFound = true;
                 base::Cost c = solution->cost(opt_);
-                if (opt_->isSatisfied(c))
+                const bool satisfied = opt_->isSatisfied(c);
+                if (satisfied || opt_->isCostBetterThan(c, bestCost_))
+                {
+                    bestSolution = solution;
+                    bestCost_ = c;
+                    if (intermediateSolutionCallback)
+                    {
+                        const std::vector<base::State *> &states = static_cast<PathGeometric &>(*solution).getStates();
+                        intermediateSolutionCallback(
+                            this, std::vector<const base::State *>(states.begin(), states.end()), bestCost_);
+                    }
+                }
+                if (satisfied)
                 {
                     fullyOptimized = true;
-                    bestSolution = solution;
-                    bestCost_ = c;
                     break;
-                }
-                if (opt_->isCostBetterThan(c, bestCost_))
-                {
-                    bestSolution = solution;
-                    bestCost_ = c;
                 }
             }
         }

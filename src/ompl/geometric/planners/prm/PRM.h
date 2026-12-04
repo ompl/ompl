@@ -239,7 +239,14 @@ namespace ompl
                 added, not removed. When using PRM as a multi-query
                 planner, the input states should be however cleared,
                 without clearing the roadmap itself. This can be done
-                using the clearQuery() function. */
+                using the clearQuery() function.
+
+                If an intermediate solution callback is set on the
+                ProblemDefinition, it is called with the states of the
+                path (from start to goal) and its cost every time a
+                better solution is found. The callback is invoked from
+                the thread that checks the roadmap for solutions, not
+                from the thread that called solve(). */
             base::PlannerStatus solve(const base::PlannerTerminationCondition &ptc) override;
 
             /** \brief Clear the query previously loaded from the ProblemDefinition.
