@@ -125,11 +125,11 @@ namespace ompl
                     // actually be a PlannerDataEdgeControl.  Anything else is a corrupt (or
                     // hostile) archive.
                     if (edgeData.e_ == nullptr)
-                        throw boost::archive::archive_exception(
-                            boost::archive::archive_exception::input_stream_error, "null edge pointer");
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "null edge pointer");
                     if (edgeData.control_.size() != space->getSerializationLength())
-                        throw boost::archive::archive_exception(
-                            boost::archive::archive_exception::input_stream_error, "invalid control buffer size");
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "invalid control buffer size");
                     const PlannerDataEdgeControl *edgeControl =
                         dynamic_cast<const PlannerDataEdgeControl *>(edgeData.e_);
                     if (edgeControl == nullptr)
