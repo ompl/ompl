@@ -190,11 +190,11 @@ namespace ompl
                     // corrupt (or hostile) archive, and copying from it would read past the
                     // end of the buffer.
                     if (v == nullptr)
-                        throw boost::archive::archive_exception(
-                            boost::archive::archive_exception::input_stream_error, "null vertex pointer");
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "null vertex pointer");
                     if (vertexData.state_.size() != space->getSerializationLength())
-                        throw boost::archive::archive_exception(
-                            boost::archive::archive_exception::input_stream_error, "invalid state buffer size");
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "invalid state buffer size");
 
                     // Allocating a new state and deserializing it from the buffer
                     State *state = space->allocState();

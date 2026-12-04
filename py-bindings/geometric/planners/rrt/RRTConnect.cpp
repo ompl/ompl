@@ -20,10 +20,8 @@ void ompl::binding::geometric::initPlannersRrt_RRTConnect(nb::module_ &m)
         .def("setRange", &RRTConnect::setRange, nb::arg("distance"))
         .def("getRange", &RRTConnect::getRange)
         .def(
-            "setNearestNeighbors",
-            [](RRTConnect &self, ompl::binding::base::NearestNeighborsType type)
-            { ompl::binding::base::setNearestNeighbors(self, type); },
-            nb::arg("type"))
+            "setNearestNeighbors", [](RRTConnect &self, ompl::binding::base::NearestNeighborsType type)
+            { ompl::binding::base::setNearestNeighbors(self, type); }, nb::arg("type"))
         .def("setup", &RRTConnect::setup)
         .def("clear", &RRTConnect::clear)
         .def("solve",
