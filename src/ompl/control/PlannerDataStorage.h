@@ -120,12 +120,27 @@ namespace ompl
                     PlannerDataEdgeControlData edgeData;
                     ia >> edgeData;
 
+                    // The control buffer read from the archive must contain exactly the number
+                    // of bytes the control space expects to deserialize, and the edge must
+                    // actually be a PlannerDataEdgeControl.  Anything else is a corrupt (or
+                    // hostile) archive.
+                    if (edgeData.e_ == nullptr)
+                        throw boost::archive::archive_exception(
+                            boost::archive::archive_exception::input_stream_error, "null edge pointer");
+                    if (edgeData.control_.size() != space->getSerializationLength())
+                        throw boost::archive::archive_exception(
+                            boost::archive::archive_exception::input_stream_error, "invalid control buffer size");
+                    const PlannerDataEdgeControl *edgeControl =
+                        dynamic_cast<const PlannerDataEdgeControl *>(edgeData.e_);
+                    if (edgeControl == nullptr)
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "edge is not a PlannerDataEdgeControl");
+
                     std::vector<unsigned char> ctrlBuf(space->getSerializationLength());
                     Control *ctrl = space->allocControl();
                     controls.push_back(ctrl);
-                    space->deserialize(ctrl, &edgeData.control_[0]);
-                    const_cast<PlannerDataEdgeControl *>(static_cast<const PlannerDataEdgeControl *>(edgeData.e_))->c_ =
-                        ctrl;
+                    space->deserialize(ctrl, edgeData.control_.data());
+                    const_cast<PlannerDataEdgeControl *>(edgeControl)->c_ = ctrl;
 
                     pd.addEdge(edgeData.endpoints_.first, edgeData.endpoints_.second, *edgeData.e_,
                                base::Cost(edgeData.weight_));
