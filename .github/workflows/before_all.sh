@@ -7,7 +7,8 @@ arch="$(uname -m)"
 
 if [ "${build_os}" == "Linux" ]; then
     # Install base dependencies
-    yum -y install \
+    dnf install -y \
+        gcc-c++ \
         sudo \
         wget
     EIGEN_VERSION=3.4.0
