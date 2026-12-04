@@ -247,6 +247,9 @@ namespace ompl
             /** \brief change the validity flag of each node and edge to VALIDITY_UNKNOWN */
             void clearValidity();
 
+            /** \brief Function that can solve the motion planning problem. If an intermediate
+                solution callback is set on the ProblemDefinition, it is called with the states of
+                the path (from start to goal) and its cost every time a better solution is found. */
             base::PlannerStatus solve(const base::PlannerTerminationCondition &ptc) override;
 
         protected:
