@@ -155,7 +155,7 @@ def getBalancedObjective1(si):
 #  problem.
 def getPathLengthObjWithCostToGo(si):
     obj = ob.PathLengthOptimizationObjective(si)
-    obj.setCostToGoHeuristic(ob.CostToGoHeuristic(ob.goalRegionCostToGo))
+    obj.setCostToGoHeuristic(ob.goalRegionCostToGo)
     return obj
 
 

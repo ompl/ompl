@@ -43,7 +43,9 @@ ompl::base::CostConvergenceTerminationCondition::CostConvergenceTerminationCondi
   , solutionsWindow_(solutionsWindow)
   , epsilon_(epsilon)
 {
-    auto &c = *this;
+    auto c = *this;
+    // The callback is stored in pdef_, so a copy that kept pdef_ alive would be a cycle.
+    c.pdef_.reset();
     pdef_->setIntermediateSolutionCallback(
         [c](const Planner * /*planner*/, const std::vector<const State *> & /*states*/, const Cost cost) mutable
         { c.processNewSolution(cost); });

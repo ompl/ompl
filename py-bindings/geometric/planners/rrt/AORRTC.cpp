@@ -17,23 +17,6 @@ void ompl::binding::geometric::initPlannersRrt_AORRTC(nb::module_ &m)
         .def(nb::init<const ob::SpaceInformationPtr &>(), nb::arg("si"))
 
         // solve
-        .def("solve",
-             [](og::AORRTC &self, nb::object what)
-             {
-                 if (nb::isinstance<ob::PlannerTerminationCondition>(what))
-                 {
-                     return self.solve(nb::cast<ob::PlannerTerminationCondition>(what));
-                 }
-                 else if (nb::isinstance<double>(what))
-                 {
-                     return self.solve(ob::timedPlannerTerminationCondition(nb::cast<double>(what)));
-                 }
-                 else
-                 {
-                     throw nb::type_error(
-                         "Invalid argument type for solve. Expected PlannerTerminationCondition or double.");
-                 }
-             })
 
         // getPlannerData
         .def(
@@ -49,5 +32,11 @@ void ompl::binding::geometric::initPlannersRrt_AORRTC(nb::module_ &m)
         .def("getRange", &og::AORRTC::getRange)
 
         // Best cost
-        .def("bestCost", &og::AORRTC::bestCost);
+        .def("bestCost", &og::AORRTC::bestCost)
+
+        .def("reset", &og::AORRTC::reset, nb::arg("solvedProblem"))
+        .def("getPathSimplifier",
+             static_cast<const og::PathSimplifierPtr &(og::AORRTC::*)() const>(&og::AORRTC::getPathSimplifier))
+        .def("simplifySolution", &og::AORRTC::simplifySolution, nb::arg("p"), nb::arg("ptc"),
+             nb::call_guard<nb::gil_scoped_release>());
 }
