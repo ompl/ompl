@@ -34,16 +34,20 @@
 
 /* Author: Clayton W. Ramsey */
 
+#include <boost/math/constants/constants.hpp>
 #define BOOST_TEST_MODULE "FlatStateSpace"
 #include <boost/test/unit_test.hpp>
 
 #include "ompl/base/ScopedState.h"
 #include "ompl/base/SpaceInformation.h"
+#include "ompl/base/spaces/SO2StateSpace.h"
 #include "ompl/base/spaces/flat/FlatStateSpace.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <random>
 #include <thread>
 #include <vector>
 
@@ -106,6 +110,56 @@ BOOST_AUTO_TEST_CASE(SanityChecksPassUnderTrajectoryCost)
 
     // Edges run forward in time, so the two directions cost different amounts.
     BOOST_CHECK_GT(std::abs(space->distance(from.get(), to.get()) - space->distance(to.get(), from.get())), 1e-6);
+}
+
+BOOST_AUTO_TEST_CASE(PrunedWindingSearch)
+{
+    // Check that the steering process finds the best winding subject to speed limits.
+    constexpr double LIMIT = 1.;
+    auto space = std::make_shared<FlatStateSpace>(std::make_shared<SO2StateSpace>(), 2u);
+    space->setDerivativeBound(1, LIMIT);
+    space->setup();
+    MinimumEffortSteering reference(2u);
+    reference.setRho(space->getRho());
+
+    std::mt19937_64 engine(5u);
+    std::uniform_real_distribution<double> angle(-3., 3.), speed(-4., 4.);
+    ScopedState<> from(space), to(space);
+    unsigned int mattered = 0u;
+    for (unsigned int trial = 0; trial < 100u; ++trial)
+    {
+        Eigen::MatrixXd initial(2, 1), terminal(2, 1);
+        initial << angle(engine), speed(engine);
+        terminal << angle(engine), speed(engine);
+        space->fromFlatState(initial, from.get());
+        space->fromFlatState(terminal, to.get());
+
+        const double offset = std::remainder(terminal(0, 0) - initial(0, 0), boost::math::constants::two_pi<double>());
+        initial(0, 0) = 0.;
+        const auto price = [&](int turns)
+        {
+            terminal(0, 0) = offset + turns * boost::math::constants::two_pi<double>();
+            const auto motion = reference.optimalDuration(initial, terminal);
+            return motion ? motion->cost : std::numeric_limits<double>::infinity();
+        };
+
+        const double direct = price(0);
+        const double reach = LIMIT * direct / space->getRho();
+        double any = direct, permitted = direct;
+        for (int turns = -8; turns <= 8; ++turns)
+        {
+            any = std::min(any, price(turns));
+            if (std::abs(offset + turns * 2. * M_PI) <= reach)
+                permitted = std::min(permitted, price(turns));
+        }
+        mattered += permitted > any * (1. + 1e-9);
+
+        const double cost = space->steeringCost(from.get(), to.get());
+        BOOST_CHECK_GE(cost, permitted * (1. - 1e-9));
+        BOOST_CHECK_LE(cost, direct * (1. + 1e-9));
+    }
+
+    BOOST_CHECK_GT(mattered, 0u);
 }
 
 BOOST_AUTO_TEST_CASE(StepFraction)

@@ -916,7 +916,7 @@ namespace ompl::base
 
     boost::container::small_vector<MinimumEffortSteering::WindingChange, 4> MinimumEffortSteering::windingChanges(
         const Eigen::Ref<const Eigen::MatrixXd> &from, const Eigen::Ref<const Eigen::MatrixXd> &to, unsigned int axis,
-        double period, double horizon) const
+        double period, double horizon, double maxWinding) const
     {
         checkFlatStates(from, to);
 
@@ -970,7 +970,8 @@ namespace ompl::base
             const double first = (winding + 0.5 * direction - idealWinding[0]) * pace;
             const double spacing = std::abs(pace);
             unsigned long crossings = 0;
-            for (double time = first; time < horizon; time = first + static_cast<double>(crossings) * spacing)
+            for (double time = first; time < horizon && std::abs(winding) < maxWinding;
+                 time = first + static_cast<double>(crossings) * spacing)
             {
                 winding += direction;
                 changes.push_back(WindingChange{time, winding});
@@ -992,6 +993,9 @@ namespace ompl::base
             return changes;
 
         Roots crossings;
+        // Past maxWinding the ideal winding can't matter.
+        low = std::max(low, -maxWinding - 0.5);
+        high = std::min(high, maxWinding + 0.5);
         for (double halfway = std::ceil(low - 0.5) + 0.5; halfway < high; halfway += 1.)
         {
             Polynomial shifted = idealWinding;
