@@ -127,17 +127,29 @@ BOOST_AUTO_TEST_CASE(SteeringPicksTheCheapestTurnOfEachAngle)
             const MinimumEffortSteering &steering = space->getSteering();
             StateSamplerPtr sampler = space->allocStateSampler();
 
+            constexpr unsigned int TRIALS = 2000u;
+            std::vector<ScopedState<>> starts, goals;
+            for (unsigned int trial = 0; trial < TRIALS; ++trial)
+            {
+                starts.emplace_back(space);
+                goals.emplace_back(space);
+                sampler->sampleUniform(starts.back().get());
+                sampler->sampleUniform(goals.back().get());
+            }
+            for (unsigned int level = 1; level < order; ++level)
+                space->setDerivativeBound(level, 1e6);
+            space->setup();
+
             // A flat output spinning fast can reach its target more cheaply by carrying on round than by turning
             // back, so steering has to weigh every whole number of turns on each angle, and this weighs them all
             // by brute force.
-            ScopedState<> from(space), to(space);
             Eigen::MatrixXd initial(order, 2), terminal(order, 2);
             Eigen::VectorXd nearest(2);
             unsigned int wound = 0u;
-            for (unsigned int trial = 0; trial < 2000u; ++trial)
+            for (unsigned int trial = 0; trial < TRIALS; ++trial)
             {
-                sampler->sampleUniform(from.get());
-                sampler->sampleUniform(to.get());
+                ScopedState<> &from = starts[trial];
+                ScopedState<> &to = goals[trial];
 
                 const std::optional<FlatMotion> motion = space->steer(from.get(), to.get());
                 BOOST_REQUIRE(motion.has_value());
