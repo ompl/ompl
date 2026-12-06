@@ -84,6 +84,12 @@ jobs:
         cd tests/cmake_export
         cmake -B build -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install
         cmake --build build --parallel ${{ steps.parallelism.outputs.jobs }}
+    - name: Test pkg-config linkage to ompl
+      if: runner.os != 'Windows'
+      run: |
+        export PKG_CONFIG_PATH="$(dirname "$(find ${{ runner.workspace }}/install -name ompl.pc | head -n 1)")"
+        pkg-config --cflags --libs ompl
+        c++ tests/cmake_export/main.cpp -o pkg_config_test $(pkg-config --cflags --libs ompl)
 
     - name: Build & Test (Windows)
       if: runner.os == 'Windows'
