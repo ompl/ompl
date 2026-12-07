@@ -137,6 +137,126 @@ BOOST_AUTO_TEST_CASE(Owen_Simple)
     d->sanityChecks();
 }
 
+BOOST_AUTO_TEST_CASE(Owen_PathLengthAndRootFinding)
+{
+    constexpr double rho = 1.0;
+    const double maxPitch = PI / 6.0;
+    const double tanPitch = std::tan(maxPitch);
+    const double twopi = 2.0 * PI;
+
+    auto space(std::make_shared<base::OwenStateSpace>(rho, maxPitch));
+    base::RealVectorBounds bounds(3);
+    bounds.setLow(-10);
+    bounds.setHigh(10);
+    space->setBounds(bounds);
+    space->setup();
+
+    base::ScopedState<base::OwenStateSpace> s1(space);
+    base::ScopedState<base::OwenStateSpace> s2(space);
+    base::ScopedState<base::OwenStateSpace> st(space);
+    base::ScopedState<base::OwenStateSpace> prev(space);
+
+    auto verifyPath = [&](const base::OwenStateSpace::StateType *from, const base::OwenStateSpace::StateType *to)
+    {
+        auto path = space->getPath(from, to);
+        BOOST_REQUIRE(path.has_value());
+        BOOST_CHECK(path->category() != base::OwenStateSpace::PathCategory::UNKNOWN);
+        BOOST_CHECK_GE(path->turnRadius_, rho - 1e-12);
+
+        const double dz = (*to)[2] - (*from)[2];
+        const double hlen =
+            path->turnRadius_ * (path->path_.length() + twopi * path->numTurns_ + std::abs(path->phi_));
+        const double expectedLen = std::hypot(hlen, dz);
+        BOOST_CHECK_SMALL(path->length() - expectedLen, 1e-9);
+        BOOST_CHECK_LE(std::abs(dz), hlen * tanPitch + 1e-4);
+
+        space->interpolate(from, to, 1.0 - 1e-9, *path, st.get());
+        const double dx = (*st)[0] - (*to)[0];
+        const double dy = (*st)[1] - (*to)[1];
+        const double dzErr = (*st)[2] - (*to)[2];
+        const double dyaw = std::atan2(std::sin(st->yaw() - to->yaw()), std::cos(st->yaw() - to->yaw()));
+        BOOST_CHECK_SMALL(std::sqrt(dx * dx + dy * dy + dzErr * dzErr), 1e-4);
+        BOOST_CHECK_SMALL(dyaw, 1e-4);
+
+        constexpr int steps = 200;
+        double arcLen = 0.0;
+        space->interpolate(from, to, 0.0, *path, prev.get());
+        for (int i = 1; i <= steps; ++i)
+        {
+            space->interpolate(from, to, static_cast<double>(i) / steps, *path, st.get());
+            const double sx = (*st)[0] - (*prev)[0];
+            const double sy = (*st)[1] - (*prev)[1];
+            const double sz = (*st)[2] - (*prev)[2];
+            arcLen += std::sqrt(sx * sx + sy * sy + sz * sz);
+            space->copyState(prev.get(), st.get());
+        }
+        BOOST_CHECK_LE(arcLen, path->length() + 1e-4);
+        BOOST_CHECK_GE(arcLen, path->length() - 0.05);
+    };
+
+    // Negative phi path length should add |phi|, not subtract it
+    {
+        base::DubinsStateSpace dubins(rho);
+        (*s1)[0] = 0.0;
+        (*s1)[1] = 0.0;
+        (*s1)[2] = 0.0;
+        s1->yaw() = 0.0;
+        (*s2)[0] = 3.0;
+        (*s2)[1] = 0.0;
+        (*s2)[2] = 2.0;
+        s2->yaw() = 0.0;
+        auto dpath = dubins.getPath(s1.get(), s2.get(), rho);
+        base::OwenStateSpace::PathType negPhiPath(dpath, rho, 2.0, -1.0);
+        const double expectedH = rho * (dpath.length() + 1.0);
+        BOOST_CHECK_SMALL(negPhiPath.length() - std::hypot(expectedH, 2.0), 1e-9);
+    }
+
+    // Regression cases that previously failed due to Dubins discontinuities and broken negative-phi search
+    const double cases[][4] = {
+        {2.9042, 1.74891, 8.32554, 2.26591},       // high-altitude discontinuity
+        {-1.07048, 3.83153, 4.59873, 2.69508},     // medium-altitude requiring negative phi
+        {3.47247, 0.0532837, -3.03907, 0.442512},  // medium-altitude discontinuity on both turn signs
+        {0.0, 0.0, 2.0, 0.0},                      // vertical climb (medium)
+        {0.0, 0.0, 8.0, 0.0},                      // vertical climb (high)
+    };
+    (*s1)[0] = 0.0;
+    (*s1)[1] = 0.0;
+    (*s1)[2] = 0.0;
+    s1->yaw() = 0.0;
+    for (const auto &c : cases)
+    {
+        (*s2)[0] = c[0];
+        (*s2)[1] = c[1];
+        (*s2)[2] = c[2];
+        s2->yaw() = c[3];
+        verifyPath(s1.get(), s2.get());
+    }
+
+    // Random state pairs across the space
+    for (int i = 0; i < 500; ++i)
+    {
+        s1.random();
+        s2.random();
+        verifyPath(s1.get(), s2.get());
+    }
+
+    // Asymmetric zero-descent pitch limit must reject descending paths cleanly
+    auto climbOnly(std::make_shared<base::OwenStateSpace>(rho, std::make_pair(0.0, maxPitch)));
+    climbOnly->setBounds(bounds);
+    climbOnly->setup();
+    (*s1)[0] = 0.0;
+    (*s1)[1] = 0.0;
+    (*s1)[2] = 0.0;
+    s1->yaw() = 0.0;
+    (*s2)[0] = 2.0;
+    (*s2)[1] = 0.0;
+    (*s2)[2] = -2.0;
+    s2->yaw() = 0.0;
+    BOOST_CHECK(!climbOnly->getPath(s1.get(), s2.get()).has_value());
+    (*s2)[2] = 2.0;
+    BOOST_CHECK(climbOnly->getPath(s1.get(), s2.get()).has_value());
+}
+
 BOOST_AUTO_TEST_CASE(Vana_Simple)
 {
     auto d(std::make_shared<base::VanaStateSpace>());
