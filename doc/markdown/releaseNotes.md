@@ -1,5 +1,10 @@
 # Release Notes {#releaseNotes}
 
+## OMPL 2.0.3 (December 9, 2026)
+- Python 3.14 bindings available on PyPI
+- preliminary FLASK implementation for accelerated planning on flat spaces (will be fully released in the next major version)
+- Various small bug fixes and performance improvements. See GitHub release for details
+
 ## OMPL 2.0.2 (August 14, 2026)
 
 - Fix path cost calculation for ompl::control planners
