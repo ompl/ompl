@@ -81,6 +81,10 @@ namespace
             return RootResult{hi, fhi, true};
         }
 
+        // Track the kinematically feasible point with the smallest non-negative
+        // residual f(x) = hlen * tanPitch - |dz| >= 0 (within ROOT_TOL).
+        // f(x) < 0 violates the pitch limit (|pitch| > maxPitch), while
+        // f(x) >= 0 is feasible and smaller f(x) gives a shorter horizontal path.
         std::optional<RootResult> bestFeasible;
         auto recordFeasible = [&](double x, double fx)
         {
@@ -151,6 +155,8 @@ namespace
             {
                 return RootResult{curX, curF, true};
             }
+            // Record only if tighter than the best feasible residual seen so far
+            // (captures a positive local minimum that never crosses zero).
             if (curF >= 0.)
             {
                 recordFeasible(curX, curF);
@@ -180,6 +186,11 @@ OwenStateSpace::OwenStateSpace(double turningRadius, std::pair<double, double> p
   , tanMinPitch_(std::tan(pitchRange.first))
   , dubinsSpace_(turningRadius)
 {
+    if (!(turningRadius > 0.))
+        throw Exception("Turning radius must be strictly positive");
+    if (!(pitchRange.first > -boost::math::double_constants::half_pi && pitchRange.first < 0. &&
+          pitchRange.second > 0. && pitchRange.second < boost::math::double_constants::half_pi))
+        throw Exception("Pitch range must satisfy -pi/2 < minPitch < 0 < maxPitch < pi/2");
     setName("Owen" + getName());
     type_ = STATE_SPACE_OWEN;
     addSubspace(std::make_shared<RealVectorStateSpace>(3), 1.0);
@@ -241,10 +252,6 @@ std::optional<OwenStateSpace::PathType> OwenStateSpace::getPath(const State *sta
         // low altitude path
         return PathType{path, rho_, dz};
     }
-    if (tanPitch <= 0.)
-    {
-        return {};
-    }
     if (adz > (len + twopi * rho_) * tanPitch)
     {
         // high altitude path
@@ -287,20 +294,21 @@ std::optional<OwenStateSpace::PathType> OwenStateSpace::getPath(const State *sta
             return std::nullopt;
         };
 
+        // Try kMax spirals first. If a Dubins path-length discontinuity prevents
+        // an exact root at k = kMax, stepping down to kMax - 1 shifts the
+        // required turning radius upward past the discontinuity so an exact
+        // max-pitch (minimum-length) path can still be found (when kMax == 1,
+        // kMax - 1 == 0 yields a widened-radius Dubins path with no full spiral).
         if (auto exact = trySpirals(kMax))
         {
             return exact;
         }
-        if (kMax > 1)
+        if (kMax >= 1)
         {
             if (auto exact = trySpirals(kMax - 1))
             {
                 return exact;
             }
-        }
-        if (auto exact = trySpirals(0))
-        {
-            return exact;
         }
         if (bestFeasible)
         {

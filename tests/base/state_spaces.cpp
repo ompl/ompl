@@ -240,21 +240,17 @@ BOOST_AUTO_TEST_CASE(Owen_PathLengthAndRootFinding)
         verifyPath(s1.get(), s2.get());
     }
 
-    // Asymmetric zero-descent pitch limit must reject descending paths cleanly
-    auto climbOnly(std::make_shared<base::OwenStateSpace>(rho, std::make_pair(0.0, maxPitch)));
-    climbOnly->setBounds(bounds);
-    climbOnly->setup();
-    (*s1)[0] = 0.0;
-    (*s1)[1] = 0.0;
-    (*s1)[2] = 0.0;
-    s1->yaw() = 0.0;
-    (*s2)[0] = 2.0;
-    (*s2)[1] = 0.0;
-    (*s2)[2] = -2.0;
-    s2->yaw() = 0.0;
-    BOOST_CHECK(!climbOnly->getPath(s1.get(), s2.get()).has_value());
-    (*s2)[2] = 2.0;
-    BOOST_CHECK(climbOnly->getPath(s1.get(), s2.get()).has_value());
+    // Invalid turning radius or pitch range should be rejected in the constructor
+    BOOST_CHECK_THROW(base::OwenStateSpace(0.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::OwenStateSpace(-1.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(0.0, maxPitch)), Exception);
+    BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(-maxPitch, 0.0)), Exception);
+    BOOST_CHECK_THROW(
+        base::OwenStateSpace(rho, std::make_pair(-boost::math::double_constants::half_pi, maxPitch)),
+        Exception);
+    BOOST_CHECK_THROW(
+        base::OwenStateSpace(rho, std::make_pair(-maxPitch, boost::math::double_constants::half_pi)),
+        Exception);
 }
 
 BOOST_AUTO_TEST_CASE(Vana_Simple)
