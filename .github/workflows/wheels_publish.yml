@@ -4,38 +4,34 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Run ID of the build workflow to fetch artifacts from"
+        description: "Run ID of the 'Build distribution wheels' workflow run to fetch wheels from"
         required: true
+        type: string
 
 jobs:
-  publish:
+  publish-to-pypi:
+    name: Publish Python 🐍 distribution 📦 to PyPI
     runs-on: ubuntu-latest
-    environment: pypi
+    environment:
+      name: pypi
+      url: https://pypi.org/p/ompl
     permissions:
-      actions: read
-      contents: read
+      id-token: write  # IMPORTANT: mandatory for trusted publishing
+      actions: read    # needed to download artifacts from another workflow run
 
     steps:
-      - name: Print run id
-        run: echo "RUN_ID=${{ github.event.inputs.run_id }}"
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-
-      - name: Download artifacts from build workflow
+      - name: Download wheels from build workflow run
         uses: actions/download-artifact@v6
         with:
-          run-id: ${{ github.event.inputs.run_id }}
-          path: dist
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
           pattern: wheels-*
           merge-multiple: true
+          path: dist/
 
-      - name: Show downloaded files (debug)
-        run: ls -R dist
+      - name: List distributions to be published
+        run: ls -l dist/
 
-      - name: Publish to PyPI
+      - name: Publish distribution 📦 to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist
-          user: __token__
-          password: ${{ secrets.PYPI_TOKEN }}
