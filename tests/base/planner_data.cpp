@@ -37,7 +37,11 @@
 #define BOOST_TEST_MODULE "PlannerData"
 #include <boost/test/unit_test.hpp>
 #include <boost/serialization/export.hpp>
+#include <boost/archive/binary_oarchive.hpp>
+#include <boost/archive/archive_exception.hpp>
+#include <cstdint>
 #include <iostream>
+#include <sstream>
 #include <vector>
 
 #include "ompl/base/PlannerData.h"
@@ -581,4 +585,91 @@ BOOST_AUTO_TEST_CASE(Serialization)
 
     for (auto &state : states)
         space->freeState(state);
+}
+
+/// Expose the protected serialization structures of PlannerDataStorage so that
+/// tests can craft (possibly corrupted) archives by hand.
+class MalformedStorage : public base::PlannerDataStorage
+{
+public:
+    using base::PlannerDataStorage::Header;
+    using base::PlannerDataStorage::PlannerDataVertexData;
+};
+
+// Same value as the static OMPL_PLANNER_DATA_ARCHIVE_MARKER in PlannerDataStorage.cpp
+// (this spells "PDAM")
+static const std::uint_fast32_t TEST_ARCHIVE_MARKER = 0x5044414DU;
+
+static void writeMalformedArchiveHeader(boost::archive::binary_oarchive &oa, const base::SpaceInformationPtr &si)
+{
+    MalformedStorage::Header h;
+    h.marker = TEST_ARCHIVE_MARKER;
+    h.vertex_count = 1;
+    h.edge_count = 0;
+    si->getStateSpace()->computeSignature(h.signature);
+    oa << h;
+}
+
+// An archive with a valid header (marker and state space signature) but a vertex
+// whose serialized state buffer does not match the length the state space expects
+// must be rejected by load().
+BOOST_AUTO_TEST_CASE(LoadCorruptEmptyStateBuffer)
+{
+    auto space(std::make_shared<base::RealVectorStateSpace>(2));
+    auto si(std::make_shared<base::SpaceInformation>(space));
+    std::stringstream archive(std::ios::in | std::ios::out | std::ios::binary);
+
+    {
+        boost::archive::binary_oarchive oa(archive);
+        writeMalformedArchiveHeader(oa, si);
+
+        base::State *state = space->allocState();
+        base::PlannerDataVertex vtx(state);
+        MalformedStorage::PlannerDataVertexData vertexData;
+        vertexData.v_ = &vtx;
+        vertexData.type_ = MalformedStorage::PlannerDataVertexData::STANDARD;
+        // The state space expects 2 * sizeof(double) bytes; store none at all.
+        vertexData.state_.clear();
+        oa << vertexData;
+    }
+    archive.seekg(0);
+
+    base::PlannerData data(si);
+    base::PlannerDataStorage storage;
+    // Before the buffer length check existed, this deserialized the empty buffer
+    // with RealVectorStateSpace::deserialize, copying 16 bytes from the base
+    // pointer of an empty vector (null under libstdc++).
+    BOOST_CHECK_EQUAL(storage.load(archive, data), false);
+    BOOST_CHECK_EQUAL(data.numVertices(), 0u);
+}
+
+// Same as above, but with a buffer that is simply too short (half the expected
+// length), i.e. a heap over-read rather than a read from null.
+BOOST_AUTO_TEST_CASE(LoadCorruptShortStateBuffer)
+{
+    auto space(std::make_shared<base::RealVectorStateSpace>(2));
+    auto si(std::make_shared<base::SpaceInformation>(space));
+    std::stringstream archive(std::ios::in | std::ios::out | std::ios::binary);
+
+    {
+        boost::archive::binary_oarchive oa(archive);
+        writeMalformedArchiveHeader(oa, si);
+
+        base::State *state = space->allocState();
+        base::PlannerDataVertex vtx(state);
+        MalformedStorage::PlannerDataVertexData vertexData;
+        vertexData.v_ = &vtx;
+        vertexData.type_ = MalformedStorage::PlannerDataVertexData::STANDARD;
+        // The state space expects 2 * sizeof(double) bytes; store only one.
+        vertexData.state_.resize(sizeof(double));
+        oa << vertexData;
+    }
+    archive.seekg(0);
+
+    base::PlannerData data(si);
+    base::PlannerDataStorage storage;
+    // Before the buffer length check existed, this copied 16 bytes out of an
+    // 8-byte heap buffer (an over-read detectable under ASAN/valgrind).
+    BOOST_CHECK_EQUAL(storage.load(archive, data), false);
+    BOOST_CHECK_EQUAL(data.numVertices(), 0u);
 }

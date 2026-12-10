@@ -237,6 +237,10 @@ bool MotionBenchmakerDemo::setupProblem(const std::string &problemName, const bo
         }
     }
 
+    // Environment must be sorted before collision checking, otherwise results are incorrect.
+    // See https://github.com/KavrakiLab/vamp/issues/132 for details.
+    env_float.sort();
+
     using Environment = vamp::collision::Environment<vamp::FloatVector<vamp::FloatVectorWidth>>;
     currentEnv_ = std::make_shared<Environment>(env_float);
 

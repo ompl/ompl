@@ -292,6 +292,9 @@ namespace ompl::base
         */
         void interpolate(const State *from, const State *to, double t, State *state) const override;
 
+        /** This interprets @e range as a duration. */
+        double stepFraction(const State *from, const State *to, double range) const override;
+
         /** \brief The state reached by following the steering polynomial from \e from toward \e to for
             \e t of its duration, solving the steering only when \e firstTime says to.
 

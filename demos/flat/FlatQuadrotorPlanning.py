@@ -39,6 +39,9 @@
 # A quadrotor's flat output is its position and its yaw, so the flat output space here is R^3 and SO(2)
 # side by side, and yaw wraps around.
 # The rotor forces can then be derived from the flat output state and its derivatives.
+# This demonstration plans at order 4, which allows the planner to control only the thrust and body torques on the
+# system.
+
 
 import argparse
 import math
@@ -50,7 +53,7 @@ from ompl import base as ob
 from ompl import geometric as og
 from ompl import util as ou
 
-ORDER = 2
+ORDER = 4
 SOLVE_SECONDS = 10.0
 GRAVITY = 9.81
 
@@ -61,6 +64,22 @@ BODY_RADIUS = 0.3
 # second.
 SPEED_LIMIT = 3.0
 YAW_RATE_LIMIT = 1.5
+
+# The limits on acceleration and jerk along each axis, and on yaw acceleration and yaw jerk.
+ACCELERATION_LIMIT = 6.0  # m/s^2
+YAW_ACCELERATION_LIMIT = 4.0  # rad/s^2
+JERK_LIMIT = 30.0  # m/s^3
+YAW_JERK_LIMIT = 20.0  # rad/s^3
+
+# Weights for distances between states.
+# Tuned for planning at order 4.
+DISTANCE_WEIGHTS = [1.0, 0.3, 0.1, 0.03]
+
+# Scales for reducing the distribution of sampled states.
+SAMPLE_SCALES = [0.3, 0.2, 0.1]
+
+# The longest step of the planner, in seconds along the steering motion.
+PLANNER_RANGE = 0.4
 
 # The room runs 10 meters on a side and 4 meters up.
 HALF_WIDTH = 5.0
@@ -95,6 +114,27 @@ def collisionFree(x, y, z):
     return BODY_RADIUS < z < HEIGHT - BODY_RADIUS
 
 
+class MySampler(ob.StateSampler):
+    """A state sampler that only samples small values of velocity, jerk, and acceleration according to SAMPLE_SCALES."""
+
+    def __init__(self, space):
+        super().__init__(space)
+        self.space = space
+        self.uniform = space.allocDefaultStateSampler()
+
+    def sampleUniform(self, state):
+        self.uniform.sampleUniform(state)
+        flat = self.space.toFlatState(state)
+        flat[1:] *= np.array(SAMPLE_SCALES)[:, None]
+        self.space.fromFlatState(flat, state)
+
+    def sampleUniformNear(self, state, near, distance):
+        self.uniform.sampleUniformNear(state, near, distance)
+
+    def sampleGaussian(self, state, mean, stdDev):
+        self.uniform.sampleGaussian(state, mean, stdDev)
+
+
 def hover(space, state, x, y, z, yaw):
     """Hover at x, y, z facing yaw."""
     flat = np.zeros((ORDER, 4))
@@ -123,10 +163,20 @@ def plan(seed=None):
 
     space = ob.FlatStateSpace(output, ORDER)
 
-    rates = ob.RealVectorBounds(4)
-    rates.low = [-SPEED_LIMIT] * 3 + [-YAW_RATE_LIMIT]
-    rates.high = [SPEED_LIMIT] * 3 + [YAW_RATE_LIMIT]
-    space.getDerivativeSpace(1).setBounds(rates)
+    # Bound every derivative level by a limit along each axis and another on yaw.
+    for level, limit, yawLimit in [
+        (1, SPEED_LIMIT, YAW_RATE_LIMIT),
+        (2, ACCELERATION_LIMIT, YAW_ACCELERATION_LIMIT),
+        (3, JERK_LIMIT, YAW_JERK_LIMIT),
+    ]:
+        bounds = ob.RealVectorBounds(4)
+        bounds.low = [-limit] * 3 + [-yawLimit]
+        bounds.high = [limit] * 3 + [yawLimit]
+        space.getDerivativeSpace(level).setBounds(bounds)
+
+    for level, weight in enumerate(DISTANCE_WEIGHTS):
+        space.setSubspaceWeight(level, weight)
+    space.setStateSamplerAllocator(lambda _: MySampler(space))
 
     setup = og.SimpleSetup(space)
 
@@ -147,7 +197,11 @@ def plan(seed=None):
     setup.setStartAndGoalStates(start, goal)
 
     # RRTConnect supports asymmetric edges.
-    setup.setPlanner(og.RRTConnect(setup.getSpaceInformation()))
+    planner = og.RRTConnect(setup.getSpaceInformation())
+    planner.setRange(PLANNER_RANGE)
+    # approximate nearest neighbors costs far less per query than GNAT and RRT tolerates the inexactness
+    planner.setNearestNeighbors(ob.NearestNeighborsType.SQRT_APPROX)
+    setup.setPlanner(planner)
 
     if setup.solve(SOLVE_SECONDS) != ob.PlannerStatus.EXACT_SOLUTION:
         print(f"No solution in {SOLVE_SECONDS} seconds")

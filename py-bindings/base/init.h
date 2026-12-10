@@ -39,6 +39,7 @@ namespace ompl::binding::base
     void init_PlannerData(nanobind::module_ &m);
     void init_PlannerDataGraph(nanobind::module_ &m);
     void init_PlannerDataStorage(nanobind::module_ &m);
+    void init_NearestNeighborsType(nanobind::module_ &m);
     void init_PlannerStatus(nanobind::module_ &m);
     void init_PlannerTerminationCondition(nanobind::module_ &m);
     void init_PrecomputedStateSampler(nanobind::module_ &m);

@@ -76,20 +76,7 @@ void ompl::binding::base::initSpacesFlat_FlatMotion(nb::module_ &m)
         .def_ro("duration", &ob::MinimumEffortSteering::OptimalDuration::duration)
         .def_ro("cost", &ob::MinimumEffortSteering::OptimalDuration::cost);
 
-    nb::class_<ob::MinimumEffortSteering::WindingChange>(minimumEffort, "WindingChange")
-        .def_ro("time", &ob::MinimumEffortSteering::WindingChange::time)
-        .def_ro("winding", &ob::MinimumEffortSteering::WindingChange::winding);
-
     minimumEffort.def(nb::init<unsigned int>(), nb::arg("order"))
         .def("optimalDuration", &ob::MinimumEffortSteering::optimalDuration, nb::arg("from_"), nb::arg("to"))
-        .def("motion", &ob::MinimumEffortSteering::motion, nb::arg("from_"), nb::arg("to"), nb::arg("duration"))
-        .def(
-            "windingChanges",
-            [](const ob::MinimumEffortSteering &steering, ConstMatrixRef from, ConstMatrixRef to, unsigned int axis,
-               double period, double horizon)
-            {
-                const auto changes = steering.windingChanges(from, to, axis, period, horizon);
-                return std::vector<ob::MinimumEffortSteering::WindingChange>(changes.begin(), changes.end());
-            },
-            nb::arg("from_"), nb::arg("to"), nb::arg("axis"), nb::arg("period"), nb::arg("horizon"));
+        .def("motion", &ob::MinimumEffortSteering::motion, nb::arg("from_"), nb::arg("to"), nb::arg("duration"));
 }

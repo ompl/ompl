@@ -111,4 +111,4 @@ The following C++ APIs are intentionally **not** exposed to Python because they 
 | `PlannerMonitor` | tools | Background monitor thread |
 | `Profiler` | tools | Profiles C++ code; not useful from Python |
 
-**Bound, with worker threads:** `PRM`, `SPARS`, `SPARStwo` and `GoalLazySamples` call back into Python from threads of their own. `solve()` releases the GIL and every callback re-acquires it, so Python checkers, objectives and samplers work with them; an exception raised by a validity checker on such a thread is reported as unraisable and the state is treated as invalid.
+**Bound, with worker threads:** `PRM`, `SPARS`, `SPARStwo` and `GoalLazySamples` call back into Python from threads of their own. `solve()` releases the GIL and every callback re-acquires it, so Python checkers, objectives and samplers work with them, as does an intermediate solution callback set on the `ProblemDefinition`, which `PRM` calls from its roadmap thread; an exception raised by a validity checker on such a thread is reported as unraisable and the state is treated as invalid.

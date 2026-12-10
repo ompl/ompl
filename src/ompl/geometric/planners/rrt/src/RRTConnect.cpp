@@ -114,28 +114,26 @@ void ompl::geometric::RRTConnect::clear()
 }
 
 ompl::geometric::RRTConnect::GrowState ompl::geometric::RRTConnect::growTree(TreeData &tree, TreeGrowingInfo &tgi,
-                                                                             Motion *rmotion)
+                                                                             Motion *rmotion, Motion *from)
 {
-    /* find closest state in the tree */
-    Motion *nmotion = tree->nearest(rmotion);
+    /* find closest state in the tree, unless the caller already knows where to grow from */
+    Motion *nmotion = from != nullptr ? from : tree->nearest(rmotion);
 
     /* assume we can reach the state we go towards */
     bool reach = true;
 
     /* find state to add */
     base::State *dstate = rmotion->state;
-    double d = si_->distance(nmotion->state, rmotion->state);
-    if (d > maxDistance_)
+    const double fraction = si_->getStateSpace()->stepFraction(nmotion->state, rmotion->state, maxDistance_);
+    if (fraction < 1.)
     {
-        si_->getStateSpace()->interpolate(nmotion->state, rmotion->state, maxDistance_ / d, tgi.xstate);
+        si_->getStateSpace()->interpolate(nmotion->state, rmotion->state, fraction, tgi.xstate);
 
-        /* Check if we have moved any nearer.
-         * Interpolation can fail to move in constrained state spaces.
-         * In others, such as spaces whose interpolation follows a trajectory, the interpolated state can land farther
-         * from rmotion than nmotion is.
-         * Either way the next call finds the same nearest motion and adds the same state again, so the connect loop in
-         * solve() never ends. */
-        if (si_->distance(tgi.xstate, rmotion->state) >= d)
+        /* Check whether the step went anywhere.
+         * Interpolation can fail to move, as in constrained state spaces, and then the connect loop in solve() would
+         * add the same state again forever.
+         */
+        if (si_->distance(nmotion->state, tgi.xstate) <= std::numeric_limits<double>::epsilon())
             return TRAPPED;
 
         dstate = tgi.xstate;
@@ -294,8 +292,10 @@ ompl::base::PlannerStatus ompl::geometric::RRTConnect::solve(const base::Planner
             if (gsc == TRAPPED)
                 tgi.start = !tgi.start;
 
-            while (gsc == ADVANCED)
-                gsc = growTree(otherTree, tgi, rmotion);
+            /* keep extending the motion that was just added, which follows the same path to rmotion even where the
+               path swings away from it, and which spares a nearest neighbor query per step */
+            while (gsc == ADVANCED && !ptc)
+                gsc = growTree(otherTree, tgi, rmotion, tgi.xmotion);
 
             /* update distance between trees */
             const double newDist = tree->getDistanceFunction()(addedMotion, otherTree->nearest(addedMotion));

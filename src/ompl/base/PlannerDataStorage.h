@@ -39,6 +39,7 @@
 
 #include "ompl/base/PlannerData.h"
 #include "ompl/util/Console.h"
+#include <boost/archive/archive_exception.hpp>
 #include <boost/archive/binary_oarchive.hpp>
 #include <boost/archive/binary_iarchive.hpp>
 #include <boost/serialization/vector.hpp>
@@ -184,10 +185,21 @@ namespace ompl
                     // Deserializing all data in the vertex (except the state)
                     const PlannerDataVertex *v = vertexData.v_;
 
+                    // The state buffer read from the archive must contain exactly the number
+                    // of bytes the state space expects to deserialize.  Anything else is a
+                    // corrupt (or hostile) archive, and copying from it would read past the
+                    // end of the buffer.
+                    if (v == nullptr)
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "null vertex pointer");
+                    if (vertexData.state_.size() != space->getSerializationLength())
+                        throw boost::archive::archive_exception(boost::archive::archive_exception::input_stream_error,
+                                                                "invalid state buffer size");
+
                     // Allocating a new state and deserializing it from the buffer
                     State *state = space->allocState();
                     states.push_back(state);
-                    space->deserialize(state, &vertexData.state_[0]);
+                    space->deserialize(state, vertexData.state_.data());
                     const_cast<PlannerDataVertex *>(v)->state_ = state;
 
                     // Record the type of the vertex (i.e. start vertex).

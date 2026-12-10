@@ -3,6 +3,7 @@
 #include <nanobind/stl/string.h>
 
 #include "ompl/geometric/planners/rrt/RRTConnect.h"
+#include "../../../base/NearestNeighborsType.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -18,6 +19,9 @@ void ompl::binding::geometric::initPlannersRrt_RRTConnect(nb::module_ &m)
         .def("setIntermediateStates", &RRTConnect::setIntermediateStates, nb::arg("addIntermediateStates"))
         .def("setRange", &RRTConnect::setRange, nb::arg("distance"))
         .def("getRange", &RRTConnect::getRange)
+        .def(
+            "setNearestNeighbors", [](RRTConnect &self, ompl::binding::base::NearestNeighborsType type)
+            { ompl::binding::base::setNearestNeighbors(self, type); }, nb::arg("type"))
         .def("setup", &RRTConnect::setup)
         .def("clear", &RRTConnect::clear)
         .def("getPlannerData", &RRTConnect::getPlannerData, nb::arg("data"));

@@ -426,7 +426,16 @@ bool ompl::geometric::PRM::maybeConstructSolution(const std::vector<Vertex> &sta
                 {
                     base::Cost pathCost = p->cost(opt_);
                     if (opt_->isCostBetterThan(pathCost, bestCost_))
+                    {
                         bestCost_ = pathCost;
+                        if (const base::ReportIntermediateSolutionFn &intermediateSolutionCallback =
+                                pdef_->getIntermediateSolutionCallback())
+                        {
+                            const std::vector<base::State *> &states = static_cast<PathGeometric &>(*p).getStates();
+                            intermediateSolutionCallback(
+                                this, std::vector<const base::State *>(states.begin(), states.end()), bestCost_);
+                        }
+                    }
                     // Check if optimization objective is satisfied
                     if (opt_->isSatisfied(pathCost))
                     {
