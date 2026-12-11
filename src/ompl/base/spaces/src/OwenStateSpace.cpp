@@ -39,6 +39,8 @@
 #include "ompl/base/SpaceInformation.h"
 #include "ompl/tools/config/MagicConstants.h"
 #include "ompl/util/Exception.h"
+#include <algorithm>
+#include <limits>
 #include <boost/math/tools/toms748_solve.hpp>
 
 using namespace ompl::base;
@@ -52,6 +54,125 @@ namespace
 
     // max # iterations for searching for roots
     constexpr std::uintmax_t MAX_ITER = 32;
+
+    // residual tolerance for an exact pitch match
+    constexpr double ROOT_TOL = 1e-5;
+
+    struct RootResult
+    {
+        double x;
+        double fx;
+        bool exact;
+    };
+
+    // Solve f(x) == 0 on [lo, hi] with f(lo) <= 0 <= f(hi).
+    // Dubins path length can jump discontinuously; if direct root finding lands on
+    // a jump discontinuity, scan sub-intervals for a continuous zero crossing and
+    // otherwise return the tightest feasible point with f(x) >= 0.
+    template <typename F>
+    std::optional<RootResult> solveRootOrFeasible(F &&f, double lo, double hi, double flo, double fhi)
+    {
+        if (std::abs(flo) <= ROOT_TOL)
+        {
+            return RootResult{lo, flo, true};
+        }
+        if (std::abs(fhi) <= ROOT_TOL)
+        {
+            return RootResult{hi, fhi, true};
+        }
+
+        // Track the kinematically feasible point with the smallest non-negative
+        // residual f(x) = hlen * tanPitch - |dz| >= 0 (within ROOT_TOL).
+        // f(x) < 0 violates the pitch limit (|pitch| > maxPitch), while
+        // f(x) >= 0 is feasible and smaller f(x) gives a shorter horizontal path.
+        std::optional<RootResult> bestFeasible;
+        auto recordFeasible = [&](double x, double fx)
+        {
+            if (fx >= -ROOT_TOL && (!bestFeasible || fx < bestFeasible->fx))
+            {
+                bestFeasible = RootResult{x, fx, std::abs(fx) <= ROOT_TOL};
+            }
+        };
+        if (fhi >= 0.)
+        {
+            recordFeasible(hi, fhi);
+        }
+
+        auto tryBracket = [&](double a, double b, double fa, double fb) -> std::optional<RootResult>
+        {
+            if (std::abs(fa) <= ROOT_TOL)
+            {
+                return RootResult{a, fa, true};
+            }
+            if (std::abs(fb) <= ROOT_TOL)
+            {
+                return RootResult{b, fb, true};
+            }
+            if ((fa > 0. && fb > 0.) || (fa < 0. && fb < 0.))
+            {
+                return std::nullopt;
+            }
+            std::uintmax_t iter = MAX_ITER;
+            auto res = boost::math::tools::toms748_solve(f, a, b, fa, fb, TOLERANCE, iter);
+            const double mid = .5 * (res.first + res.second);
+            const double fmid = f(mid);
+            if (std::abs(fmid) <= ROOT_TOL)
+            {
+                return RootResult{mid, fmid, true};
+            }
+            const double f1 = f(res.first);
+            if (std::abs(f1) <= ROOT_TOL)
+            {
+                return RootResult{res.first, f1, true};
+            }
+            const double f2 = f(res.second);
+            if (std::abs(f2) <= ROOT_TOL)
+            {
+                return RootResult{res.second, f2, true};
+            }
+            recordFeasible(res.first, f1);
+            recordFeasible(mid, fmid);
+            recordFeasible(res.second, f2);
+            return std::nullopt;
+        };
+
+        if (flo <= 0. && fhi >= 0.)
+        {
+            if (auto exact = tryBracket(lo, hi, flo, fhi))
+            {
+                return exact;
+            }
+        }
+
+        constexpr int numSubIntervals = 16;
+        double prevX = lo;
+        double prevF = flo;
+        for (int i = 1; i <= numSubIntervals; ++i)
+        {
+            const double curX = lo + (hi - lo) * static_cast<double>(i) / numSubIntervals;
+            const double curF = (i == numSubIntervals) ? fhi : f(curX);
+            if (std::abs(curF) <= ROOT_TOL)
+            {
+                return RootResult{curX, curF, true};
+            }
+            // Record only if tighter than the best feasible residual seen so far
+            // (captures a positive local minimum that never crosses zero).
+            if (curF >= 0.)
+            {
+                recordFeasible(curX, curF);
+            }
+            if ((prevF < 0. && curF > 0.) || (prevF > 0. && curF < 0.))
+            {
+                if (auto exact = tryBracket(prevX, curX, prevF, curF))
+                {
+                    return exact;
+                }
+            }
+            prevX = curX;
+            prevF = curF;
+        }
+        return bestFeasible;
+    }
 }  // namespace
 
 OwenStateSpace::OwenStateSpace(double turningRadius, double maxPitch)
@@ -65,6 +186,11 @@ OwenStateSpace::OwenStateSpace(double turningRadius, std::pair<double, double> p
   , tanMinPitch_(std::tan(pitchRange.first))
   , dubinsSpace_(turningRadius)
 {
+    if (!(turningRadius > 0.))
+        throw Exception("Turning radius must be strictly positive");
+    if (!(pitchRange.first > -boost::math::double_constants::half_pi && pitchRange.first < 0. &&
+          pitchRange.second > 0. && pitchRange.second < boost::math::double_constants::half_pi))
+        throw Exception("Pitch range must satisfy -pi/2 < minPitch < 0 < maxPitch < pi/2");
     setName("Owen" + getName());
     type_ = STATE_SPACE_OWEN;
     addSubspace(std::make_shared<RealVectorStateSpace>(3), 1.0);
@@ -117,68 +243,119 @@ std::optional<OwenStateSpace::PathType> OwenStateSpace::getPath(const State *sta
     auto s1 = state1->as<StateType>();
     auto s2 = state2->as<StateType>();
     auto path = dubinsSpace_.getPath(state1, state2, rho_);
-    double dz = (*s2)[2] - (*s1)[2], len = rho_ * path.length();
-    auto tanPitch = std::abs(dz > 0 ? tanMaxPitch_ : tanMinPitch_);
-    if (std::abs(dz) <= len * tanPitch)
+    const double dz = (*s2)[2] - (*s1)[2];
+    const double adz = std::abs(dz);
+    const double len = rho_ * path.length();
+    const double tanPitch = std::abs(dz > 0 ? tanMaxPitch_ : tanMinPitch_);
+    if (adz <= len * tanPitch)
     {
         // low altitude path
         return PathType{path, rho_, dz};
     }
-    else if (std::abs(dz) > (len + twopi * rho_) * tanPitch)
+    if (adz > (len + twopi * rho_) * tanPitch)
     {
         // high altitude path
-        unsigned int k = std::floor((std::abs(dz) / tanPitch - len) / (twopi * rho_));
-        auto radius = rho_;
-        auto radiusFun = [&, this](double r)
-        { return (dubinsSpace_.getPath(state1, state2, r).length() + twopi * k) * r * tanPitch - std::abs(dz); };
-        std::uintmax_t iter = MAX_ITER;
-        auto result = boost::math::tools::bracket_and_solve_root(radiusFun, radius, 2., true, TOLERANCE, iter);
-        radius = .5 * (result.first + result.second);
-        // Discontinuities in the Dubins distance and, by extension, radiusFun can cause bracket_and_solve_root to fail.
-        if (std::abs(radiusFun(radius)) > 1e-5)
-            return {};
-        path = dubinsSpace_.getPath(state1, state2, radius);
-        return PathType{path, radius, dz, k};
+        const auto kMax = static_cast<unsigned int>(std::floor((adz / tanPitch - len) / (twopi * rho_)));
+        std::optional<PathType> bestFeasible;
+        double bestHlen = std::numeric_limits<double>::infinity();
+
+        auto trySpirals = [&](unsigned int k) -> std::optional<PathType>
+        {
+            auto radiusFun = [&, this, k](double r)
+            {
+                return (dubinsSpace_.getPath(state1, state2, r).length() + twopi * k) * r * tanPitch - adz;
+            };
+            const double fLo = (len + twopi * k * rho_) * tanPitch - adz;
+            double rHi = (k > 0) ? std::max(rho_ * 2., (adz / tanPitch) / (twopi * k)) : rho_ * 2.;
+            double fHi = radiusFun(rHi);
+            for (int step = 0; step < 32 && fHi < 0.; ++step)
+            {
+                rHi *= 2.;
+                fHi = radiusFun(rHi);
+            }
+            if (fHi < 0.)
+            {
+                return std::nullopt;
+            }
+            if (auto sol = solveRootOrFeasible(radiusFun, rho_, rHi, fLo, fHi))
+            {
+                auto p = dubinsSpace_.getPath(state1, state2, sol->x);
+                if (sol->exact)
+                {
+                    return PathType{p, sol->x, dz, k};
+                }
+                const double hlen = (p.length() + twopi * k) * sol->x;
+                if (hlen < bestHlen)
+                {
+                    bestHlen = hlen;
+                    bestFeasible = PathType{p, sol->x, dz, k};
+                }
+            }
+            return std::nullopt;
+        };
+
+        // Try kMax spirals first. If a Dubins path-length discontinuity prevents
+        // an exact root at k = kMax, stepping down to kMax - 1 shifts the
+        // required turning radius upward past the discontinuity so an exact
+        // max-pitch (minimum-length) path can still be found (when kMax == 1,
+        // kMax - 1 == 0 yields a widened-radius Dubins path with no full spiral).
+        if (auto exact = trySpirals(kMax))
+        {
+            return exact;
+        }
+        if (kMax >= 1)
+        {
+            if (auto exact = trySpirals(kMax - 1))
+            {
+                return exact;
+            }
+        }
+        if (bestFeasible)
+        {
+            return bestFeasible;
+        }
+        return PathType{path, rho_, dz, kMax + 1};
     }
 
     // medium altitude path
     {
         auto zi = dubinsSpace_.allocState()->as<DubinsStateSpace::StateType>();
-        auto phi = 0.1;
-        auto phiFun = [&, this](double phi)
-        {
-            turn(state1, rho_, phi, zi);
-            return (std::abs(phi) + dubinsSpace_.getPath(zi, state2).length()) * rho_ * tanPitch - std::abs(dz);
-        };
+        const double f0 = len * tanPitch - adz;
+        const double f2pi = (len + twopi * rho_) * tanPitch - adz;
+        std::optional<PathType> bestFeasible;
+        double bestHlen = len + twopi * rho_;
 
-        try
+        for (double sign : {1.0, -1.0})
         {
-            std::uintmax_t iter = MAX_ITER;
-            auto result = boost::math::tools::bracket_and_solve_root(phiFun, phi, 2., true, TOLERANCE, iter);
-            phi = .5 * (result.first + result.second);
-            if (std::abs(phiFun(phi)) > 1e-5)
-                throw std::domain_error("fail");
-        }
-        catch (...)
-        {
-            try
+            auto phiFun = [&, this, sign](double alpha)
             {
-                std::uintmax_t iter = MAX_ITER;
-                phi = -.1;
-                auto result = boost::math::tools::bracket_and_solve_root(phiFun, phi, 2., true, TOLERANCE, iter);
-                phi = .5 * (result.first + result.second);
-            }
-            catch (...)
+                turn(state1, rho_, sign * alpha, zi);
+                return (alpha + dubinsSpace_.getPath(zi, state2, rho_).length()) * rho_ * tanPitch - adz;
+            };
+            if (auto sol = solveRootOrFeasible(phiFun, 0., twopi, f0, f2pi))
             {
-                // OMPL_ERROR("this shouldn't be happening!");
-                return {};
+                const double phi = sign * sol->x;
+                turn(state1, rho_, phi, zi);
+                auto p = dubinsSpace_.getPath(zi, state2, rho_);
+                if (sol->exact)
+                {
+                    dubinsSpace_.freeState(zi);
+                    return PathType{p, rho_, dz, phi};
+                }
+                const double hlen = (p.length() + std::abs(phi)) * rho_;
+                if (hlen < bestHlen)
+                {
+                    bestHlen = hlen;
+                    bestFeasible = PathType{p, rho_, dz, phi};
+                }
             }
         }
-        assert(std::abs(phiFun(phi)) < 1e-5);
-        turn(state1, rho_, phi, zi);
-        path = dubinsSpace_.getPath(zi, state2, rho_);
         dubinsSpace_.freeState(zi);
-        return PathType{path, rho_, dz, phi};
+        if (bestFeasible)
+        {
+            return bestFeasible;
+        }
+        return PathType{path, rho_, dz, 1u};
     }
 }
 
@@ -276,7 +453,7 @@ void OwenStateSpace::interpolate(const State *from, const State *to, double t, P
 
 double OwenStateSpace::PathType::length() const
 {
-    double hlen = turnRadius_ * (path_.length() + twopi * numTurns_ + phi_);
+    double hlen = turnRadius_ * (path_.length() + twopi * numTurns_ + std::abs(phi_));
     return std::sqrt(hlen * hlen + deltaZ_ * deltaZ_);
 }
 
