@@ -37,6 +37,7 @@
 #define BOOST_TEST_MODULE "StateSpaces"
 #include <boost/test/unit_test.hpp>
 #include <iostream>
+#include <stdexcept>
 
 #include "ompl/base/ScopedState.h"
 #include "ompl/base/SpaceInformation.h"
@@ -444,6 +445,20 @@ BOOST_AUTO_TEST_CASE(RealVector_Bounds)
 
     BOOST_CHECK(rsm3.getBounds().low == bounds3.low);
     BOOST_CHECK(rsm3.getBounds().high == bounds3.high);
+
+    bounds3.setLow(0, -2.0);
+    bounds3.setHigh(2, 4.0);
+    BOOST_OMPL_EXPECT_NEAR(bounds3.low[0], -2.0, 1e-12);
+    BOOST_OMPL_EXPECT_NEAR(bounds3.high[2], 4.0, 1e-12);
+
+    BOOST_CHECK_THROW(bounds3.setLow(3, -1.0), std::out_of_range);
+    BOOST_CHECK_THROW(bounds3.setHigh(3, 1.0), std::out_of_range);
+    BOOST_CHECK_THROW(bounds3.setLow(100, -1.0), std::out_of_range);
+    BOOST_CHECK_THROW(bounds3.setHigh(100, 1.0), std::out_of_range);
+
+    base::RealVectorBounds bounds0(0);
+    BOOST_CHECK_THROW(bounds0.setLow(0, 0.0), std::out_of_range);
+    BOOST_CHECK_THROW(bounds0.setHigh(0, 0.0), std::out_of_range);
 }
 
 BOOST_AUTO_TEST_CASE(RealVector_Simple)
