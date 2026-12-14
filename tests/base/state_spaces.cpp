@@ -263,6 +263,155 @@ BOOST_AUTO_TEST_CASE(Vana_Simple)
     d->sanityChecks();
 }
 
+BOOST_AUTO_TEST_CASE(Vana_PathAndPitchBounds)
+{
+    auto verifyVanaSpace = [](double rho, std::pair<double, double> pitchRange, int numRandom)
+    {
+        auto space(std::make_shared<base::VanaStateSpace>(rho, pitchRange));
+        base::RealVectorBounds bounds(3);
+        bounds.setLow(-10);
+        bounds.setHigh(10);
+        space->setBounds(bounds);
+        space->setup();
+
+        base::ScopedState<base::VanaStateSpace> s1(space);
+        base::ScopedState<base::VanaStateSpace> s2(space);
+        base::ScopedState<base::VanaStateSpace> st(space);
+
+        auto verifyPath = [&](const base::VanaStateSpace::StateType *from, const base::VanaStateSpace::StateType *to)
+        {
+            auto path = space->getPath(from, to);
+            BOOST_REQUIRE(path.has_value());
+            BOOST_CHECK(std::isfinite(path->length()));
+            BOOST_CHECK_GE(path->length(), 0.0);
+            BOOST_CHECK_GE(path->horizontalRadius_, rho - 1e-12);
+            if (path->verticalRadius_ > 0.0)
+            {
+                const double k2 = 1.0 / (path->horizontalRadius_ * path->horizontalRadius_) +
+                                  1.0 / (path->verticalRadius_ * path->verticalRadius_);
+                BOOST_CHECK_LE(k2, 1.0 / (rho * rho) + 1e-7);
+            }
+
+            space->interpolate(from, to, 1.0 - 1e-8, *path, st.get());
+            const double dx = (*st)[0] - (*to)[0];
+            const double dy = (*st)[1] - (*to)[1];
+            const double dz = (*st)[2] - (*to)[2];
+            const double dp = st->pitch() - to->pitch();
+            const double dyaw = std::atan2(std::sin(st->yaw() - to->yaw()), std::cos(st->yaw() - to->yaw()));
+            BOOST_CHECK_SMALL(std::sqrt(dx * dx + dy * dy + dz * dz), 1e-3);
+            BOOST_CHECK_SMALL(dp, 1e-3);
+            BOOST_CHECK_SMALL(dyaw, 1e-3);
+
+            constexpr int steps = 100;
+            for (int i = 1; i < steps; ++i)
+            {
+                space->interpolate(from, to, static_cast<double>(i) / steps, *path, st.get());
+                BOOST_CHECK_GE(st->pitch(), pitchRange.first - 1e-4);
+                BOOST_CHECK_LE(st->pitch(), pitchRange.second + 1e-4);
+            }
+            return *path;
+        };
+
+        // Flat horizontal path at minimum turning radius and identical states
+        (*s1)[0] = 0.0;
+        (*s1)[1] = 0.0;
+        (*s1)[2] = 5.0;
+        s1->pitch() = 0.0;
+        s1->yaw() = 0.0;
+        (*s2)[0] = 0.0;
+        (*s2)[1] = 3.0;
+        (*s2)[2] = 5.0;
+        s2->pitch() = 0.0;
+        s2->yaw() = PI;
+        auto flatPath = verifyPath(s1.get(), s2.get());
+        BOOST_CHECK_SMALL(flatPath.horizontalRadius_ - rho, 1e-9);
+        space->interpolate(s1.get(), s2.get(), 0.5, flatPath, st.get());
+        BOOST_CHECK_SMALL((*st)[2] - 5.0, 1e-6);
+        BOOST_CHECK_SMALL(st->pitch(), 1e-6);
+
+        // Identical states with nonzero pitch
+        s1->pitch() = 0.5 * pitchRange.second;
+        space->copyState(s2.get(), s1.get());
+        auto zeroPath = verifyPath(s1.get(), s2.get());
+        BOOST_CHECK_SMALL(zeroPath.length(), 1e-9);
+
+        for (int i = 0; i < numRandom; ++i)
+        {
+            s1.random();
+            s2.random();
+            verifyPath(s1.get(), s2.get());
+        }
+    };
+
+    verifyVanaSpace(1.0, {-PI / 6.0, PI / 6.0}, 200);
+    verifyVanaSpace(2.5, {-PI / 8.0, PI / 4.0}, 200);
+
+    // Regression cases that previously produced vertical 2*pi loop-the-loops violating pitch bounds
+    {
+        auto space(std::make_shared<base::VanaStateSpace>(2.5, std::make_pair(-PI / 8.0, PI / 4.0)));
+        base::RealVectorBounds bounds(3);
+        bounds.setLow(-10);
+        bounds.setHigh(10);
+        space->setBounds(bounds);
+        space->setup();
+
+        base::ScopedState<base::VanaStateSpace> s1(space);
+        base::ScopedState<base::VanaStateSpace> s2(space);
+        base::ScopedState<base::VanaStateSpace> st(space);
+
+        const double cases[][10] = {
+            {-1.6586, 3.67007, -8.39221, 0.191164, 2.95569, -7.11636, -0.587365, -9.41571, 0.67067, -2.27675},
+            {5.64117, -1.91966, 1.72323, 0.490711, -2.40116, -2.25444, -2.40225, 0.985079, 0.66552, 2.79077},
+        };
+        for (const auto &c : cases)
+        {
+            (*s1)[0] = c[0];
+            (*s1)[1] = c[1];
+            (*s1)[2] = c[2];
+            s1->pitch() = c[3];
+            s1->yaw() = c[4];
+            (*s2)[0] = c[5];
+            (*s2)[1] = c[6];
+            (*s2)[2] = c[7];
+            s2->pitch() = c[8];
+            s2->yaw() = c[9];
+            auto path = space->getPath(s1.get(), s2.get());
+            BOOST_REQUIRE(path.has_value());
+            for (int i = 1; i < 100; ++i)
+            {
+                space->interpolate(s1.get(), s2.get(), i / 100.0, *path, st.get());
+                BOOST_CHECK_GE(st->pitch(), -PI / 8.0 - 1e-4);
+                BOOST_CHECK_LE(st->pitch(), PI / 4.0 + 1e-4);
+            }
+        }
+        // Second case should find the short ~8.85 branch rather than a ~28.9 loop-the-loop
+        (*s1)[0] = cases[1][0];
+        (*s1)[1] = cases[1][1];
+        (*s1)[2] = cases[1][2];
+        s1->pitch() = cases[1][3];
+        s1->yaw() = cases[1][4];
+        (*s2)[0] = cases[1][5];
+        (*s2)[1] = cases[1][6];
+        (*s2)[2] = cases[1][7];
+        s2->pitch() = cases[1][8];
+        s2->yaw() = cases[1][9];
+        auto shortPath = space->getPath(s1.get(), s2.get());
+        BOOST_REQUIRE(shortPath.has_value());
+        BOOST_CHECK_LT(shortPath->length(), 10.0);
+    }
+
+    // Invalid turning radius or pitch range should be rejected in the constructor
+    const double maxPitch = PI / 6.0;
+    BOOST_CHECK_THROW(base::VanaStateSpace(0.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::VanaStateSpace(-1.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::VanaStateSpace(1.0, std::make_pair(0.0, maxPitch)), Exception);
+    BOOST_CHECK_THROW(base::VanaStateSpace(1.0, std::make_pair(-maxPitch, 0.0)), Exception);
+    BOOST_CHECK_THROW(base::VanaStateSpace(1.0, std::make_pair(-boost::math::double_constants::half_pi, maxPitch)),
+                      Exception);
+    BOOST_CHECK_THROW(base::VanaStateSpace(1.0, std::make_pair(-maxPitch, boost::math::double_constants::half_pi)),
+                      Exception);
+}
+
 BOOST_AUTO_TEST_CASE(VanaOwen_Simple)
 {
     auto d(std::make_shared<base::VanaOwenStateSpace>());
@@ -274,6 +423,195 @@ BOOST_AUTO_TEST_CASE(VanaOwen_Simple)
 
     d->setup();
     d->sanityChecks();
+}
+
+BOOST_AUTO_TEST_CASE(VanaOwen_PathAndRootFinding)
+{
+    const double twopi = 2.0 * PI;
+
+    auto verifyVanaOwenSpace = [&](double rho, std::pair<double, double> pitchRange, int numRandom)
+    {
+        auto space(std::make_shared<base::VanaOwenStateSpace>(rho, pitchRange));
+        base::RealVectorBounds bounds(3);
+        bounds.setLow(0, -3.0 * rho);
+        bounds.setHigh(0, 3.0 * rho);
+        bounds.setLow(1, -3.0 * rho);
+        bounds.setHigh(1, 3.0 * rho);
+        bounds.setLow(2, -10.0 * rho);
+        bounds.setHigh(2, 10.0 * rho);
+        space->setBounds(bounds);
+        space->setup();
+
+        base::ScopedState<base::VanaOwenStateSpace> s1(space);
+        base::ScopedState<base::VanaOwenStateSpace> s2(space);
+        base::ScopedState<base::VanaOwenStateSpace> st(space);
+        base::DubinsStateSpace dubins(rho);
+        auto szEnd = dubins.allocState()->as<base::DubinsStateSpace::StateType>();
+        std::array<base::DubinsStateSpace::StateType *, 3> scratch;
+        for (auto &s : scratch)
+            s = dubins.allocState()->as<base::DubinsStateSpace::StateType>();
+
+        auto verifyPath =
+            [&](const base::VanaOwenStateSpace::StateType *from, const base::VanaOwenStateSpace::StateType *to)
+        {
+            auto path = space->getPath(from, to);
+            BOOST_REQUIRE(path.has_value());
+            BOOST_CHECK(path->category() != base::VanaOwenStateSpace::PathCategory::UNKNOWN);
+            BOOST_CHECK(std::isfinite(path->length()));
+            BOOST_CHECK_GE(path->length(), 0.0);
+            BOOST_CHECK_GE(path->horizontalRadius_, rho - 1e-12);
+            if (path->verticalRadius_ > 0.0)
+            {
+                const double k2 = 1.0 / (path->horizontalRadius_ * path->horizontalRadius_) +
+                                  1.0 / (path->verticalRadius_ * path->verticalRadius_);
+                BOOST_CHECK_LE(k2, 1.0 / (rho * rho) + 1e-7);
+
+                dubins.interpolate(path->startSZ_, path->pathSZ_, 1.0, szEnd, path->verticalRadius_);
+                const double expectedH =
+                    path->horizontalRadius_ * (path->pathXY_.length() + twopi * path->numTurns_ + std::abs(path->phi_));
+                BOOST_CHECK_SMALL(szEnd->getX() - expectedH, 1e-3);
+            }
+
+            space->interpolate(from, to, 1.0 - 1e-8, *path, st.get());
+            const double dx = (*st)[0] - (*to)[0];
+            const double dy = (*st)[1] - (*to)[1];
+            const double dz = (*st)[2] - (*to)[2];
+            const double dp = st->pitch() - to->pitch();
+            const double dyaw = std::atan2(std::sin(st->yaw() - to->yaw()), std::cos(st->yaw() - to->yaw()));
+            BOOST_CHECK_SMALL(std::sqrt(dx * dx + dy * dy + dz * dz), 1e-3);
+            BOOST_CHECK_SMALL(dp, 1e-3);
+            BOOST_CHECK_SMALL(dyaw, 1e-3);
+
+            constexpr int steps = 100;
+            for (int i = 1; i < steps; ++i)
+            {
+                space->interpolate(from, to, static_cast<double>(i) / steps, *path, st.get());
+                BOOST_CHECK_GE(st->pitch(), pitchRange.first - 1e-4);
+                BOOST_CHECK_LE(st->pitch(), pitchRange.second + 1e-4);
+            }
+        };
+
+        // Direct flat-path test at radius == rho with poisoned startSZ_ (verifies startSZ_ initialization)
+        {
+            (*s1)[0] = 0.0;
+            (*s1)[1] = 0.0;
+            (*s1)[2] = 5.0;
+            s1->pitch() = 0.0;
+            s1->yaw() = 0.0;
+            (*s2)[0] = 3.0 * rho;
+            (*s2)[1] = 0.0;
+            (*s2)[2] = 5.0;
+            s2->pitch() = 0.0;
+            s2->yaw() = 0.0;
+            base::VanaOwenStateSpace::PathType freshPath;
+            freshPath.startSZ_->setXY(999.0, 999.0);
+            freshPath.startSZ_->setYaw(0.42);
+            BOOST_REQUIRE(space->decoupled(s1.get(), s2.get(), rho, freshPath, scratch));
+            space->interpolate(s1.get(), s2.get(), 0.5, freshPath, st.get());
+            BOOST_CHECK_SMALL((*st)[2] - 5.0, 1e-6);
+            BOOST_CHECK_SMALL(st->pitch(), 1e-6);
+
+            // Nonzero pitch with dz == 0 cannot be traversed at infinite vertical radius
+            s1->pitch() = 0.5 * pitchRange.second;
+            s2->pitch() = s1->pitch();
+            BOOST_CHECK(!space->decoupled(s1.get(), s2.get(), rho, freshPath, scratch));
+        }
+
+        // Pure vertical climbs and descents (previously failed across medium-altitude jumps)
+        for (double dz : {-12.0, -4.0, -2.0, -0.5, 0.5, 2.0, 4.0, 12.0})
+        {
+            (*s1)[0] = 0.0;
+            (*s1)[1] = 0.0;
+            (*s1)[2] = 0.0;
+            s1->pitch() = 0.0;
+            s1->yaw() = 0.0;
+            (*s2)[0] = 0.0;
+            (*s2)[1] = 0.0;
+            (*s2)[2] = dz;
+            s2->pitch() = 0.0;
+            s2->yaw() = 0.0;
+            verifyPath(s1.get(), s2.get());
+        }
+
+        // Random steep pairs: both decoupled(1.5 * rho) and getPath() should succeed
+        for (int i = 0; i < numRandom; ++i)
+        {
+            s1.random();
+            s2.random();
+            base::VanaOwenStateSpace::PathType decPath;
+            BOOST_CHECK(space->decoupled(s1.get(), s2.get(), 1.5 * rho, decPath, scratch));
+            verifyPath(s1.get(), s2.get());
+        }
+
+        for (auto &s : scratch)
+            dubins.freeState(s);
+        dubins.freeState(szEnd);
+    };
+
+    verifyVanaOwenSpace(1.0, {-PI / 6.0, PI / 6.0}, 200);
+    verifyVanaOwenSpace(2.5, {-PI / 8.0, PI / 4.0}, 150);
+
+    // Deterministic regression cases: negative-phi length sign bug and vertical 2*pi loop-the-loop
+    {
+        auto space(std::make_shared<base::VanaOwenStateSpace>(1.0, PI / 6.0));
+        base::RealVectorBounds bounds(3);
+        bounds.setLow(-15);
+        bounds.setHigh(15);
+        space->setBounds(bounds);
+        space->setup();
+
+        base::ScopedState<base::VanaOwenStateSpace> s1(space);
+        base::ScopedState<base::VanaOwenStateSpace> s2(space);
+        base::ScopedState<base::VanaOwenStateSpace> st(space);
+        base::DubinsStateSpace dubins(1.0);
+        auto szEnd = dubins.allocState()->as<base::DubinsStateSpace::StateType>();
+
+        const double cases[][10] = {
+            {1.54315, -0.672899, -0.518803, 0.515695, 2.65807, -0.588567, -0.198084, -4.52502, -0.20238, -3.0671},
+            {-0.634771, 2.33697, -9.83769, 0.0851465, 0.603977, -0.738768, -1.30205, -1.10657, 0.31267, -0.361927},
+            {-1.91733, -2.47809, 0.895964, -0.131701, 0.841977, 0.178475, -0.972311, -1.01512, 0.459362, 0.00765328},
+        };
+        for (const auto &c : cases)
+        {
+            (*s1)[0] = c[0];
+            (*s1)[1] = c[1];
+            (*s1)[2] = c[2];
+            s1->pitch() = c[3];
+            s1->yaw() = c[4];
+            (*s2)[0] = c[5];
+            (*s2)[1] = c[6];
+            (*s2)[2] = c[7];
+            s2->pitch() = c[8];
+            s2->yaw() = c[9];
+            auto path = space->getPath(s1.get(), s2.get());
+            BOOST_REQUIRE(path.has_value());
+            if (path->verticalRadius_ > 0.0)
+            {
+                dubins.interpolate(path->startSZ_, path->pathSZ_, 1.0, szEnd, path->verticalRadius_);
+                const double expectedH =
+                    path->horizontalRadius_ * (path->pathXY_.length() + twopi * path->numTurns_ + std::abs(path->phi_));
+                BOOST_CHECK_SMALL(szEnd->getX() - expectedH, 1e-3);
+            }
+            for (int i = 1; i < 100; ++i)
+            {
+                space->interpolate(s1.get(), s2.get(), i / 100.0, *path, st.get());
+                BOOST_CHECK_GE(st->pitch(), -PI / 6.0 - 1e-4);
+                BOOST_CHECK_LE(st->pitch(), PI / 6.0 + 1e-4);
+            }
+        }
+        dubins.freeState(szEnd);
+    }
+
+    // Invalid turning radius or pitch range should be rejected in the constructor
+    const double maxPitch = PI / 6.0;
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(0.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(-1.0, maxPitch), Exception);
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(1.0, std::make_pair(0.0, maxPitch)), Exception);
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(1.0, std::make_pair(-maxPitch, 0.0)), Exception);
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(1.0, std::make_pair(-boost::math::double_constants::half_pi, maxPitch)),
+                      Exception);
+    BOOST_CHECK_THROW(base::VanaOwenStateSpace(1.0, std::make_pair(-maxPitch, boost::math::double_constants::half_pi)),
+                      Exception);
 }
 
 BOOST_AUTO_TEST_CASE(Discrete_Simple)
