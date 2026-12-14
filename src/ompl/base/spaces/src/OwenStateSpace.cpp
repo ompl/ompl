@@ -262,9 +262,7 @@ std::optional<OwenStateSpace::PathType> OwenStateSpace::getPath(const State *sta
         auto trySpirals = [&](unsigned int k) -> std::optional<PathType>
         {
             auto radiusFun = [&, this, k](double r)
-            {
-                return (dubinsSpace_.getPath(state1, state2, r).length() + twopi * k) * r * tanPitch - adz;
-            };
+            { return (dubinsSpace_.getPath(state1, state2, r).length() + twopi * k) * r * tanPitch - adz; };
             const double fLo = (len + twopi * k * rho_) * tanPitch - adz;
             double rHi = (k > 0) ? std::max(rho_ * 2., (adz / tanPitch) / (twopi * k)) : rho_ * 2.;
             double fHi = radiusFun(rHi);

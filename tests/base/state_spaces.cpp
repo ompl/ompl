@@ -164,8 +164,7 @@ BOOST_AUTO_TEST_CASE(Owen_PathLengthAndRootFinding)
         BOOST_CHECK_GE(path->turnRadius_, rho - 1e-12);
 
         const double dz = (*to)[2] - (*from)[2];
-        const double hlen =
-            path->turnRadius_ * (path->path_.length() + twopi * path->numTurns_ + std::abs(path->phi_));
+        const double hlen = path->turnRadius_ * (path->path_.length() + twopi * path->numTurns_ + std::abs(path->phi_));
         const double expectedLen = std::hypot(hlen, dz);
         BOOST_CHECK_SMALL(path->length() - expectedLen, 1e-9);
         BOOST_CHECK_LE(std::abs(dz), hlen * tanPitch + 1e-4);
@@ -245,12 +244,10 @@ BOOST_AUTO_TEST_CASE(Owen_PathLengthAndRootFinding)
     BOOST_CHECK_THROW(base::OwenStateSpace(-1.0, maxPitch), Exception);
     BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(0.0, maxPitch)), Exception);
     BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(-maxPitch, 0.0)), Exception);
-    BOOST_CHECK_THROW(
-        base::OwenStateSpace(rho, std::make_pair(-boost::math::double_constants::half_pi, maxPitch)),
-        Exception);
-    BOOST_CHECK_THROW(
-        base::OwenStateSpace(rho, std::make_pair(-maxPitch, boost::math::double_constants::half_pi)),
-        Exception);
+    BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(-boost::math::double_constants::half_pi, maxPitch)),
+                      Exception);
+    BOOST_CHECK_THROW(base::OwenStateSpace(rho, std::make_pair(-maxPitch, boost::math::double_constants::half_pi)),
+                      Exception);
 }
 
 BOOST_AUTO_TEST_CASE(Vana_Simple)
