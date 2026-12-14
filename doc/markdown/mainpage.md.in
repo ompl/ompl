@@ -117,7 +117,7 @@
   <div class="col-sm-3">
     <div class="row justify-content-around">
       <p><a href="download.html" class="btn btn-primary btn-sm">
-        Download version&nbsp;@PROJECT_VERSION@<br/>
+        Download version&nbsp;@OMPL_RELEASE_VERSION@<br/>
         <small>Released: @OMPL_RELEASE_DATE@</small>
       </a></p>
 

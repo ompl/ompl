@@ -2,13 +2,14 @@ set(DOXYGEN_HTML_COLORSTYLE "light")
 set(DOXYGEN_TOC_INCLUDE_HEADINGS 2)
 set(DOXYGEN_GENERATE_TREEVIEW NO)
 set(DOXYGEN_GENERATE_TAGFILE "${DOXYGEN_HTML_OUTPUT}/ompl.tag")
+get_filename_component(_doxygen_src_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(DOXYGEN_STRIP_FROM_PATH
-    "${CMAKE_SOURCE_DIR}"
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_SOURCE_DIR}/ompl/src")
+    "${_doxygen_src_root}"
+    "${_doxygen_src_root}/src"
+    "${_doxygen_src_root}/ompl/src")
 set(DOXYGEN_STRIP_FROM_INC_PATH
-    "${CMAKE_SOURCE_DIR}/src"
-    "${CMAKE_SOURCE_DIR}/ompl/src")
+    "${_doxygen_src_root}/src"
+    "${_doxygen_src_root}/ompl/src")
 set(DOXYGEN_BUILTIN_STL_SUPPORT YES)
 set(DOXYGEN_EXTRACT_STATIC YES)
 set(DOXYGEN_EXTRACT_LOCAL_CLASSES NO)
