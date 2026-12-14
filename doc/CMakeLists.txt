@@ -1,10 +1,26 @@
+# Make this cmake dir buildable on its own, e.g. with
+# cmake -S doc -B build-doc && cmake --build build-doc --target website
+cmake_minimum_required(VERSION 3.12)
+project(ompl_doc LANGUAGES NONE)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../CMakeModules")
+include(GNUInstallDirs)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    find_package(Doxygen REQUIRED)
+endif()
+
 if(DOXYGEN_FOUND AND NOT CMAKE_VERSION VERSION_LESS 3.9)
-    if(UNIX)
-        execute_process(COMMAND date "+%b %d, %Y"
-            OUTPUT_VARIABLE OMPL_RELEASE_DATE
-            OUTPUT_STRIP_TRAILING_WHITESPACE)
-        set(OMPL_RELEASE_DATE "${OMPL_RELEASE_DATE}" PARENT_SCOPE)
+    # The website advertises the latest release, i.e., the first
+    # "## OMPL <version> (<date>)" heading in the release notes.
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/markdown/releaseNotes.md" _ompl_release_headings
+        REGEX "^## OMPL ")
+    list(GET _ompl_release_headings 0 _ompl_latest_release)
+    if(NOT _ompl_latest_release MATCHES "^## OMPL ([0-9]+\\.[0-9]+\\.[0-9]+) \\(([^)]+)\\)$")
+        message(FATAL_ERROR "Could not parse the release version and date from the first "
+            "\"## OMPL <version> (<date>)\" heading in doc/markdown/releaseNotes.md; "
+            "found: \"${_ompl_latest_release}\"")
     endif()
+    set(OMPL_RELEASE_VERSION "${CMAKE_MATCH_1}")
+    set(OMPL_RELEASE_DATE "${CMAKE_MATCH_2}")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/markdown/download.md.in"
         "${CMAKE_BINARY_DIR}/doc/ompl_download.md")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/markdown/mainpage.md.in"

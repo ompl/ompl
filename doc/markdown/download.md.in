@@ -2,9 +2,9 @@
 
 ## Releases
 
-- __OMPL__ @PROJECT_VERSION@, released @OMPL_RELEASE_DATE@ ([release notes](releaseNotes.html))
+- __OMPL__ @OMPL_RELEASE_VERSION@, released @OMPL_RELEASE_DATE@ ([release notes](releaseNotes.html))
 
-  <a href="https://github.com/ompl/ompl/releases/download/@PROJECT_VERSION@/ompl-@PROJECT_VERSION@.tar.gz" class="btn btn-primary btn-sm">TGZ</a>
+  <a href="https://github.com/ompl/ompl/releases/download/@OMPL_RELEASE_VERSION@/ompl-@OMPL_RELEASE_VERSION@.tar.gz" class="btn btn-primary btn-sm">TGZ</a>
 
   OMPL is also available through through several package managers:
   - [Debian](https://packages.debian.org/sid/libompl-dev),
