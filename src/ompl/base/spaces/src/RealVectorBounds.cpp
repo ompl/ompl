@@ -51,12 +51,12 @@ void ompl::base::RealVectorBounds::setHigh(double value)
 
 void ompl::base::RealVectorBounds::setLow(unsigned int index, double value)
 {
-    low[index] = value;
+    low.at(index) = value;
 }
 
 void ompl::base::RealVectorBounds::setHigh(unsigned int index, double value)
 {
-    high[index] = value;
+    high.at(index) = value;
 }
 
 std::vector<double> ompl::base::RealVectorBounds::getDifference() const
