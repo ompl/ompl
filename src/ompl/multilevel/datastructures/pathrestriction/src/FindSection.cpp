@@ -152,10 +152,6 @@ bool FindSection::tripleStep(HeadPtr &head, const ompl::base::State *sBundleGoal
     BundleSpaceGraph *graph = restriction_->getBundleSpaceGraph();
     base::SpaceInformationPtr bundle = graph->getBundle();
     base::SpaceInformationPtr base = graph->getBase();
-
-    base::State *xBundleStartTmp = bundle->allocState();
-    base::State *xBundleGoalTmp = bundle->allocState();
-    base::State *xBase = base->cloneState(head->getStateBase());
     const base::State *sBundleStart = head->getState();
 
     FiberedProjectionPtr projection = std::static_pointer_cast<FiberedProjection>(graph->getProjection());
@@ -166,6 +162,10 @@ bool FindSection::tripleStep(HeadPtr &head, const ompl::base::State *sBundleGoal
     double fiberDist = fiber->distance(xFiberStart_, xFiberGoal_);
     if (fiberDist < 1e-3)
         return false;
+
+    base::State *xBundleStartTmp = bundle->allocState();
+    base::State *xBundleGoalTmp = bundle->allocState();
+    base::State *xBase = base->cloneState(head->getStateBase());
 
     bool found = false;
 

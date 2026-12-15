@@ -79,7 +79,10 @@ ompl::multilevel::BundleSpaceGraph::Vertex ompl::multilevel::QMPImpl::addConfigu
 
 void ompl::multilevel::QMPImpl::deleteConfiguration(Configuration *q)
 {
-    q->setPDFElement(nullptr);
+    if (q != nullptr)
+    {
+        q->setPDFElement(nullptr);
+    }
     BaseT::deleteConfiguration(q);
 }
 

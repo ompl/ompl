@@ -243,6 +243,10 @@ void ompl::multilevel::QRRTStarImpl::grow()
 
                     if (getOptimizationObjectivePtr()->isCostBetterThan(qk->cost, bestCost_))
                     {
+                        if (qGoal_ != nullptr && qGoal_->index < 0)
+                        {
+                            deleteConfiguration(qGoal_);
+                        }
                         qGoal_ = qk;
                         bestCost_ = qGoal_->cost;
                         updatedSolution = true;

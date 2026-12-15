@@ -11,6 +11,15 @@ FiberedProjection::FiberedProjection(ompl::base::StateSpacePtr bundleSpace, ompl
 {
 }
 
+FiberedProjection::~FiberedProjection()
+{
+    if (siFiberSpace_ && xFiberTmp_)
+    {
+        siFiberSpace_->freeState(xFiberTmp_);
+        xFiberTmp_ = nullptr;
+    }
+}
+
 void FiberedProjection::lift(const ompl::base::State *xBase, ompl::base::State *xBundle) const
 {
     fiberSpaceSampler_->sampleUniform(xFiberTmp_);
@@ -45,6 +54,12 @@ std::string FiberedProjection::getFiberTypeAsString() const
 
 void FiberedProjection::makeFiberSpace()
 {
+    if (siFiberSpace_ && xFiberTmp_)
+    {
+        siFiberSpace_->freeState(xFiberTmp_);
+        xFiberTmp_ = nullptr;
+    }
+
     fiberSpace_ = computeFiberSpace();
 
     if (fiberSpace_ != nullptr)
