@@ -15,12 +15,7 @@ Steps to release a new version:
     - docker tag ompl:x.y.z kavrakilab/ompl:x.y.z
       docker push kavrakilab/ompl:x.y.z
 * update plannerarena if needed; pull new docker images on plannerarena.org and restart web service
-* cmake --build /tmp/build -t website to update web site repo (assumed to exist in ${HOME}/src/ompl.github.io)
-    - open ~/src/ompl.github.io/index.html in a browser and check that everything looks sane
-* If new blog posts have been added since last release:
-    "jekyll build" in the ompl blog repo, copy content in _site/* to ${HOME}/src/ompl.github.io
-* commit and push ${HOME}/src/ompl.github.io
-* tag ompl and ompl.github.io with version number x.y.z
+* update the website (Run the deployment pipeline at github.com/ompl/ompl.github.io using the new OMPL version)
 * update ompl in various package managers (contact maintainers, create an issue or PR):
     - https://repology.org/project/ompl/versions
     - Debian: https://packages.debian.org/search?keywords=libompl-dev
