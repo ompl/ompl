@@ -53,3 +53,8 @@ To install the Python bindings, go to the top-level directory of OMPL and type t
 git submodule update --init --recursive
 pip install ./py-bindings
 ```
+
+To build the doxygen documentation:
+```
+cmake -S doc -B build-doc && cmake --build build-doc --target ompl_doc
+```
