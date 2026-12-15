@@ -66,7 +66,7 @@ cd build/Release
 cmake ../..</pre></li>
     <li>Compile OMPL by typing <code>make -j $(nproc)</code>.</li>
     <li>Optionally, run the test programs by typing <code>make test</code>.</li>
-    <li>Optionally, generate the documentation (i.e., a local copy of this web site) by typing <code>make ompl_doc</code> (requires <a href="http://www.doxygen.org">Doxygen</a> and <a href="http://www.graphviz.org">Graphviz</a> to be installed).</li>
+    <li>Optionally, generate the documentation (i.e., a local copy of this web site) by typing <code>cmake -S doc -B build-doc &amp;&amp; cmake --build build-doc --target ompl_doc</code> from the top-level source directory (requires <a href="http://www.doxygen.org">Doxygen</a> and <a href="http://www.graphviz.org">Graphviz</a> to be installed).</li>
     </ul>
     <p>The build system includes a <a href="buildOptions.html">number of options</a> that you can enable or disable.</p>
   </div>
