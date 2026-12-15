@@ -108,7 +108,6 @@ add_subdirectory(tests)
 
 add_subdirectory(demos)
 add_subdirectory(scripts)
-add_subdirectory(doc)
 
 ## Packaging and Installation. Does not apply to python wheel builds with scikit-build
 if(NOT SKBUILD)

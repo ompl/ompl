@@ -61,12 +61,6 @@ else ()
     set(OMPL_HAVE_YAMLCPP 0)
 endif()
 
-# Doxygen
-set_package_properties(Doxygen PROPERTIES
-    URL "http://doxygen.org"
-    PURPOSE "Used to create the OMPL documentation (i.e., https://ompl.kavrakilab.org).")
-find_package(Doxygen)
-
 # R
 set_package_properties(R PROPERTIES
     URL "https://www.r-project.org"
