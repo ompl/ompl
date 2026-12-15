@@ -305,8 +305,8 @@ void ompl::multilevel::BundleSpaceSequence<T>::setProblemDefinition(const ompl::
         ompl::base::State *sInitChild = siChild->allocState();
 
         parent->getProjection()->project(sInitParent, sInitChild);
-        parent->getProjection()->project(sInitParent, sInitChild);
         pdefChild->addStartState(sInitChild);
+        siChild->freeState(sInitChild);
 
         // Now project goal state(s) down
         if (type == ompl::base::GoalType::GOAL_STATE)
@@ -317,6 +317,7 @@ void ompl::multilevel::BundleSpaceSequence<T>::setProblemDefinition(const ompl::
             ompl::base::State *sGoalChild = siChild->allocState();
             parent->getProjection()->project(sGoalParent, sGoalChild);
             pdefChild->setGoalState(sGoalChild, epsilon);
+            siChild->freeState(sGoalChild);
         }
         else if (type == ompl::base::GoalType::GOAL_STATES)
         {
@@ -332,6 +333,7 @@ void ompl::multilevel::BundleSpaceSequence<T>::setProblemDefinition(const ompl::
                 ompl::base::State *sGoalChild = siChild->allocState();
                 parent->getProjection()->project(sGoalParent, sGoalChild);
                 goalStates->addState(sGoalChild);
+                siChild->freeState(sGoalChild);
             }
             pdefChild->setGoal(goalStates);
         }

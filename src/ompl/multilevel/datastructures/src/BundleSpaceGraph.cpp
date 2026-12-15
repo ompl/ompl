@@ -111,6 +111,7 @@ BundleSpaceGraph::BundleSpaceGraph(const ompl::base::SpaceInformationPtr &si, Bu
 
 BundleSpaceGraph::~BundleSpaceGraph()
 {
+    clearVertices();
     deleteConfiguration(xRandom_);
 }
 
@@ -150,7 +151,6 @@ void BundleSpaceGraph::setup()
 
         optimizer_ = std::make_shared<ompl::geometric::PathSimplifier>(getBundle(), pdef_->getGoal(),
                                                                        getOptimizationObjectivePtr());
-        optimizer_->freeStates(false);
     }
     else
     {
@@ -221,6 +221,7 @@ void BundleSpaceGraph::clear()
 
 void BundleSpaceGraph::clearVertices()
 {
+    const bool freeUnattachedGoal = (qGoal_ != nullptr && qGoal_->index < 0);
     if (nearestDatastructure_)
     {
         std::vector<Configuration *> configs;
@@ -231,6 +232,12 @@ void BundleSpaceGraph::clearVertices()
         }
         nearestDatastructure_->clear();
     }
+    if (freeUnattachedGoal)
+    {
+        deleteConfiguration(qGoal_);
+    }
+    qStart_ = nullptr;
+    qGoal_ = nullptr;
     graph_.clear();
 }
 
@@ -273,11 +280,7 @@ void BundleSpaceGraph::deleteConfiguration(Configuration *q)
         }
         for (unsigned int k = 0; k < q->reachableSet.size(); k++)
         {
-            Configuration *qk = q->reachableSet.at(k);
-            if (qk->state != nullptr)
-            {
-                getBundle()->freeState(qk->state);
-            }
+            deleteConfiguration(q->reachableSet.at(k));
         }
         if (isDynamic())
         {

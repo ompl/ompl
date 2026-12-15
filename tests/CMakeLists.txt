@@ -77,6 +77,9 @@ if (OMPL_BUILD_TESTS)
     # Test experience based planning
     add_ompl_test(test_experience_planning tools/test_experience_planning.cpp)
 
+    # Test multilevel planning
+    add_ompl_test(test_multilevel_memory multilevel/test_multilevel_memory.cpp)
+
     # Test VAMP integration
     if(OMPL_HAVE_VAMP)
         add_ompl_test(test_vamp_integration vamp/test_vamp_integration.cpp)

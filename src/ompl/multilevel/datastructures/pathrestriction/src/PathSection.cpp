@@ -161,12 +161,13 @@ const ompl::base::State *PathSection::front() const
 
 void PathSection::interpolateL1FiberFirst(HeadPtr &head)
 {
-    section_.clear();
-    sectionBaseStateIndices_.clear();
-
     BundleSpaceGraph *graph = restriction_->getBundleSpaceGraph();
     base::SpaceInformationPtr base = graph->getBase();
     base::SpaceInformationPtr bundle = graph->getBundle();
+
+    bundle->freeStates(section_);
+    section_.clear();
+    sectionBaseStateIndices_.clear();
 
     int size = head->getNumberOfRemainingStates() + 1;
 
@@ -207,12 +208,13 @@ void PathSection::interpolateL1FiberFirst(HeadPtr &head)
 
 void PathSection::interpolateL1FiberLast(HeadPtr &head)
 {
-    section_.clear();
-    sectionBaseStateIndices_.clear();
-
     BundleSpaceGraph *graph = restriction_->getBundleSpaceGraph();
     const base::SpaceInformationPtr bundle = graph->getBundle();
     const base::SpaceInformationPtr base = graph->getBase();
+
+    bundle->freeStates(section_);
+    section_.clear();
+    sectionBaseStateIndices_.clear();
 
     int size = head->getNumberOfRemainingStates() + 1;
 
@@ -249,11 +251,12 @@ void PathSection::interpolateL1FiberLast(HeadPtr &head)
 
 void PathSection::interpolateL2(HeadPtr &head)
 {
+    BundleSpaceGraph *graph = restriction_->getBundleSpaceGraph();
+    base::SpaceInformationPtr bundle = graph->getBundle();
+    bundle->freeStates(section_);
     section_.clear();
     sectionBaseStateIndices_.clear();
 
-    BundleSpaceGraph *graph = restriction_->getBundleSpaceGraph();
-    base::SpaceInformationPtr bundle = graph->getBundle();
     const std::vector<base::State *> basePath = restriction_->getBasePath();
 
     int size = head->getNumberOfRemainingStates() + 1;
