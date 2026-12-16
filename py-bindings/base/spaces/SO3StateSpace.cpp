@@ -45,7 +45,6 @@ void ompl::binding::base::initSpaces_SO3StateSpace(nb::module_ &m)
         .def("equalStates", &ompl::base::SO3StateSpace::equalStates)
         .def("interpolate", &ompl::base::SO3StateSpace::interpolate)
         .def("allocDefaultStateSampler", &ompl::base::SO3StateSpace::allocDefaultStateSampler)
-        .def("allocState", &ompl::base::SO3StateSpace::allocState)
         .def("getValueAddressAtIndex", &ompl::base::SO3StateSpace::getValueAddressAtIndex)
         .def(
             "printState", [](const ompl::base::SO3StateSpace &ss, const ompl::base::State *state)

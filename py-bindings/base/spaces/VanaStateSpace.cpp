@@ -38,7 +38,6 @@ void ompl::binding::base::initSpaces_VanaStateSpace(nb::module_ &m)
         .def("hasSymmetricDistance", &ob::VanaStateSpace::hasSymmetricDistance)
         .def("hasSymmetricInterpolate", &ob::VanaStateSpace::hasSymmetricInterpolate)
         .def("validSegmentCount", &ob::VanaStateSpace::validSegmentCount)
-        .def("allocState", &ob::VanaStateSpace::allocState)
         .def("registerProjections", &ob::VanaStateSpace::registerProjections);
 
     nb::class_<ob::Dubins3DMotionValidator<ob::VanaStateSpace>, ob::MotionValidator>(m, "VanaMotionValidator")

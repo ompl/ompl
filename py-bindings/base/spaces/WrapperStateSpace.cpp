@@ -86,7 +86,6 @@ void ompl::binding::base::initSpaces_WrapperStateSpace(nb::module_ &m)
         .def("interpolate", &ob::WrapperStateSpace::interpolate, nb::arg("from"), nb::arg("to"), nb::arg("t"),
              nb::arg("state"))
         .def("allocDefaultStateSampler", &ob::WrapperStateSpace::allocDefaultStateSampler)
-        .def("allocState", &ob::WrapperStateSpace::allocState)
         .def("freeState", &ob::WrapperStateSpace::freeState, nb::arg("state"))
         .def("getValueAddressAtIndex",
              nb::overload_cast<ob::State *, unsigned int>(&ob::WrapperStateSpace::getValueAddressAtIndex, nb::const_),

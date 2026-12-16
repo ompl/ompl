@@ -24,8 +24,7 @@ void ompl::binding::base::initSpaces_ReedsSheppStateSpace(nb::module_ &m)
         .def(nb::init<double>(), nb::arg("turningRadius") = 1.0)
         .def("distance", &ob::ReedsSheppStateSpace::distance)
         .def("getPath", &ob::ReedsSheppStateSpace::getPath)
-        .def("validSegmentCount", &ob::ReedsSheppStateSpace::validSegmentCount)
-        .def("allocState", &ob::ReedsSheppStateSpace::allocState);
+        .def("validSegmentCount", &ob::ReedsSheppStateSpace::validSegmentCount);
 
     nb::class_<ob::DubinsMotionValidator<ob::ReedsSheppStateSpace>, ob::MotionValidator>(m, "ReedsSheppMotionValidator")
         .def(nb::init<ob::SpaceInformation *>());
