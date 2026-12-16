@@ -38,6 +38,9 @@
 #include "ompl/base/SpaceInformation.h"
 #include "ompl/tools/config/MagicConstants.h"
 #include "ompl/util/Exception.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <queue>
 
 using namespace ompl::base;
@@ -55,6 +58,11 @@ VanaStateSpace::VanaStateSpace(double turningRadius, double maxPitch)
 VanaStateSpace::VanaStateSpace(double turningRadius, std::pair<double, double> pitchRange)
   : rho_(turningRadius), minPitch_(pitchRange.first), maxPitch_(pitchRange.second), dubinsSpace_(turningRadius)
 {
+    if (!(turningRadius > 0.))
+        throw Exception("Turning radius must be strictly positive");
+    if (!(pitchRange.first > -boost::math::double_constants::half_pi && pitchRange.first < 0. &&
+          pitchRange.second > 0. && pitchRange.second < boost::math::double_constants::half_pi))
+        throw Exception("Pitch range must satisfy -pi/2 < minPitch < 0 < maxPitch < pi/2");
     setName("Vana" + getName());
     type_ = STATE_SPACE_VANA;
     auto space = std::make_shared<RealVectorStateSpace>(4);
@@ -119,66 +127,123 @@ DubinsStateSpace::StateType *VanaStateSpace::get2DPose(double x, double y, doubl
 bool VanaStateSpace::decoupled(const State *state1, const State *state2, double radius, PathType &result,
                                DubinsStateSpace::StateType *endSZ) const
 {
-    result.verticalRadius_ = 1. / std::sqrt(1. / (rho_ * rho_) - 1. / (radius * radius));
-    if (!std::isfinite(result.verticalRadius_))
-    {
-        return false;
-    }
-
     auto s1 = state1->as<StateType>();
     auto s2 = state2->as<StateType>();
 
     result.horizontalRadius_ = radius;
     // note that we are exploiting properties of the memory layout of state types
     result.pathXY_ = dubinsSpace_.getPath(state1, state2, radius);
-
     result.startSZ_->setXY(0., (*s1)[2]);
     result.startSZ_->setYaw(s1->pitch());
+
+    if (radius <= rho_)
+        result.verticalRadius_ = std::numeric_limits<double>::infinity();
+    else
+    {
+        const double ratio = rho_ / radius;
+        result.verticalRadius_ = rho_ / std::sqrt((1. - ratio) * (1. + ratio));
+    }
+
+    if (!std::isfinite(result.verticalRadius_))
+    {
+        const double dz = (*s2)[2] - (*s1)[2];
+        if (std::abs(dz) < 1e-8 && std::abs(s2->pitch() - s1->pitch()) < 1e-8 &&
+            (std::abs(s1->pitch()) < 1e-8 || radius * result.pathXY_.length() < 1e-8))
+        {
+            result.pathSZ_.type_ = &DubinsStateSpace::dubinsPathType()[0];  // LSL type
+            result.pathSZ_.length_[0] = result.pathSZ_.length_[1] = result.pathSZ_.length_[2] = 0.;
+            result.verticalRadius_ = 0.;
+            return true;
+        }
+        return false;
+    }
+
     endSZ->setXY(radius * result.pathXY_.length(), (*s2)[2]);
     endSZ->setYaw(s2->pitch());
     result.pathSZ_ = dubinsSpace_.getPath(result.startSZ_, endSZ, result.verticalRadius_);
 
     // in three cases the result is invalid:
     // 1. path of type CCC (i.e., RLR or LRL)
-    // 2. pitch smaller than minPitch_
-    // 3. pitch greater than maxPitch_
-    if ((result.pathSZ_.type_->at(1) != DubinsStateSpace::DUBINS_STRAIGHT) ||
-        (result.pathSZ_.type_->at(0) == DubinsStateSpace::DUBINS_RIGHT &&
-         s1->pitch() - result.pathSZ_.length_[0] < minPitch_) ||
-        (result.pathSZ_.type_->at(0) == DubinsStateSpace::DUBINS_LEFT &&
-         s1->pitch() + result.pathSZ_.length_[0] > maxPitch_))
-    {
+    // 2. intermediate pitch outside [minPitch_, maxPitch_]
+    // 3. final pitch outside [minPitch_, maxPitch_] (2*pi wrap-around on segment 2)
+    if (result.pathSZ_.type_->at(1) != DubinsStateSpace::DUBINS_STRAIGHT)
         return false;
-    }
+    constexpr double eps = 1e-6;
+    const double midPitch =
+        s1->pitch() + (result.pathSZ_.type_->at(0) == DubinsStateSpace::DUBINS_LEFT ? result.pathSZ_.length_[0] :
+                                                                                      -result.pathSZ_.length_[0]);
+    if (!(midPitch >= minPitch_ - eps && midPitch <= maxPitch_ + eps))
+        return false;
+    const double endPitch =
+        midPitch + (result.pathSZ_.type_->at(2) == DubinsStateSpace::DUBINS_LEFT ? result.pathSZ_.length_[2] :
+                                                                                   -result.pathSZ_.length_[2]);
+    if (!(endPitch >= minPitch_ - eps && endPitch <= maxPitch_ + eps))
+        return false;
 
     return true;
 }
 
 std::optional<VanaStateSpace::PathType> VanaStateSpace::getPath(const State *state1, const State *state2) const
 {
-    double radiusMultiplier = 2.;
     auto scratch = dubinsSpace_.allocState()->as<DubinsStateSpace::StateType>();
     PathType path;
 
-    unsigned int iter = 0;
-    while (!decoupled(state1, state2, rho_ * radiusMultiplier, path, scratch) && iter++ < MAX_ITER)
+    if (decoupled(state1, state2, rho_, path, scratch))
     {
+        dubinsSpace_.freeState(scratch);
+        return path;
+    }
+
+    double radiusMultiplier = 2.;
+    double prevMultiplier = 1.;
+    bool found = false;
+    for (unsigned int iter = 0; iter < MAX_ITER; ++iter)
+    {
+        if (decoupled(state1, state2, rho_ * radiusMultiplier, path, scratch))
+        {
+            found = true;
+            break;
+        }
+        prevMultiplier = radiusMultiplier;
         radiusMultiplier *= 2.;
     }
-    if (iter >= MAX_ITER)
+    if (!found)
     {
         OMPL_ERROR("Maximum number of iterations exceeded in VanaStateSpace::PathType");
         dubinsSpace_.freeState(scratch);
         return {};
     }
 
-    // Local optimalization between horizontal and vertical radii
-    double step = .1, radiusMultiplier2;
     PathType path2;
-    while (std::abs(step) > tolerance_)
+    if (prevMultiplier > 1.)
     {
-        radiusMultiplier2 = std::max(1., radiusMultiplier + step);
-        if (decoupled(state1, state2, rho_ * radiusMultiplier2, path2, scratch) && path2.length() < path.length())
+        double lo = prevMultiplier, hi = radiusMultiplier;
+        for (int i = 0; i < 12; ++i)
+        {
+            const double mid = .5 * (lo + hi);
+            if (decoupled(state1, state2, rho_ * mid, path2, scratch))
+            {
+                hi = mid;
+                if (path2.length() < path.length())
+                {
+                    radiusMultiplier = mid;
+                    path = path2;
+                }
+            }
+            else
+            {
+                lo = mid;
+            }
+        }
+    }
+
+    // Local optimization between horizontal and vertical radii
+    double step = .1 * radiusMultiplier;
+    while (std::abs(step) > tolerance_ * std::max(1., radiusMultiplier))
+    {
+        const double radiusMultiplier2 = std::max(1., radiusMultiplier + step);
+        if (radiusMultiplier2 != radiusMultiplier &&
+            decoupled(state1, state2, rho_ * radiusMultiplier2, path2, scratch) && path2.length() < path.length())
         {
             radiusMultiplier = radiusMultiplier2;
             path = path2;
@@ -281,7 +346,7 @@ VanaStateSpace::PathType &VanaStateSpace::PathType::operator=(const VanaStateSpa
 
 double VanaStateSpace::PathType::length() const
 {
-    return verticalRadius_ * pathSZ_.length();
+    return verticalRadius_ > 0. ? verticalRadius_ * pathSZ_.length() : horizontalRadius_ * pathXY_.length();
 }
 
 namespace ompl::base
