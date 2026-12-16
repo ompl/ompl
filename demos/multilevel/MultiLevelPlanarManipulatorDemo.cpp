@@ -114,7 +114,7 @@ public:
         manip_->FABRIK(solution, eeFrame);
 
         double *angles = xBundle->as<PlanarManipulatorStateSpace::StateType>()->values;
-        for (uint k = 0; k < solution.size(); k++)
+        for (std::size_t k = 0; k < solution.size(); k++)
         {
             angles[k] = solution.at(k);
         }
