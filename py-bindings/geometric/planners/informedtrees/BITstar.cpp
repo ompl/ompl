@@ -4,7 +4,6 @@
 
 #include "ompl/geometric/planners/informedtrees/BITstar.h"
 #include "ompl/base/PlannerData.h"
-#include "ompl/base/PlannerTerminationCondition.h"
 #include "../../init.h"
 
 namespace nb = nanobind;
@@ -16,25 +15,6 @@ void ompl::binding::geometric::initPlannersInformedtrees_BITstar(nb::module_ &m)
     nb::class_<og::BITstar, ob::Planner>(m, "BITstar")
         .def(nb::init<const ob::SpaceInformationPtr &, const std::string &>(), nb::arg("si"),
              nb::arg("name") = "kBITstar")
-
-        // solve
-        .def("solve",
-             [](og::BITstar &self, nb::object what)
-             {
-                 if (nb::isinstance<ob::PlannerTerminationCondition>(what))
-                 {
-                     return self.solve(nb::cast<ob::PlannerTerminationCondition>(what));
-                 }
-                 else if (nb::isinstance<double>(what))
-                 {
-                     return self.solve(ob::timedPlannerTerminationCondition(nb::cast<double>(what)));
-                 }
-                 else
-                 {
-                     throw nb::type_error(
-                         "Invalid argument type for solve. Expected PlannerTerminationCondition or double.");
-                 }
-             })
 
         // getPlannerData
         .def(

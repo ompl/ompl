@@ -99,6 +99,8 @@ void ompl::binding::base::init_Planner(nb::module_ &m)
              static_cast<ob::ProblemDefinitionPtr &(ob::Planner::*)()>(&ob::Planner::getProblemDefinition))
         .def("setProblemDefinition", &ob::Planner::setProblemDefinition, nb::arg("pdef"))
         .def("getPlannerInputStates", &ob::Planner::getPlannerInputStates, nb::rv_policy::reference_internal)
+        .def("solve", nb::overload_cast<const ob::PlannerTerminationCondition &>(&ob::Planner::solve),
+             nb::arg("terminationCondition"))
         .def(
             "solve", [](ob::Planner &pl, double solveTime) { return pl.solve(solveTime); }, nb::arg("solveTime"))
         .def(

@@ -6,7 +6,6 @@
 
 #include "ompl/control/planners/rrt/RRT.h"
 #include "ompl/control/SpaceInformation.h"
-#include "ompl/base/PlannerTerminationCondition.h"
 #include "ompl/base/PlannerData.h"
 #include "../../init.h"
 
@@ -21,7 +20,6 @@ void ompl::binding::control::initPlannersRrt_RRT(nb::module_ &m)
         .def(nb::init<const oc::SpaceInformationPtr &>(), nb::arg("si"))
 
         // --- Overridden methods from base::Planner
-        .def("solve", &oc::RRT::solve, nb::arg("terminationCondition"))
         .def("clear", &oc::RRT::clear)
 
         // --- RRT-specific methods
