@@ -191,3 +191,16 @@ BOOST_AUTO_TEST_CASE(TestCostConvergenceTermination)
         BOOST_CHECK(!ptc());
     }
 }
+
+BOOST_AUTO_TEST_CASE(TestCostConvergenceReleasesProblemDefinition)
+{
+    auto space = std::make_shared<base::SO2StateSpace>();
+    auto si = std::make_shared<base::SpaceInformation>(space);
+    std::weak_ptr<base::ProblemDefinition> weakPdef;
+    {
+        auto pdef = std::make_shared<base::ProblemDefinition>(si);
+        weakPdef = pdef;
+        base::CostConvergenceTerminationCondition ptc(pdef);
+    }
+    BOOST_CHECK(weakPdef.expired());
+}
