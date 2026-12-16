@@ -28,6 +28,8 @@ NB_MODULE(_ompl, m)
     ompl::binding::base::init_PlannerDataStorage(base);
     ompl::binding::base::init_PlannerStatus(base);
     ompl::binding::base::init_PlannerTerminationCondition(base);
+    ompl::binding::base::initTerminationconditions_CostConvergenceTerminationCondition(base);
+    ompl::binding::base::initTerminationconditions_IterationTerminationCondition(base);
     ompl::binding::base::init_StateSampler(base);
     ompl::binding::base::init_ProblemDefinition(base);
     ompl::binding::base::init_ProjectionEvaluator(base);
