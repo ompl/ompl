@@ -38,8 +38,9 @@
 #include <boost/test/unit_test.hpp>
 #include <filesystem>
 
-#include <unistd.h>
 #include <memory>
+#include <random>
+#include <string>
 
 #include "ompl/base/State.h"
 #include <ompl/base/spaces/RealVectorStateSpace.h>
@@ -102,8 +103,8 @@ struct ExperienceBasedPlannerTest
 
     static void runTest()
     {
-        std::string temp_path = std::filesystem::temp_directory_path().string() + "/testfile-XXXXXX";
-        mkstemp(const_cast<char *>(temp_path.c_str()));
+        const std::string temp_path =
+            (std::filesystem::temp_directory_path() / ("testfile-" + std::to_string(std::random_device{}()))).string();
         const size_t n_problem = 5;
 
         // solve problem
