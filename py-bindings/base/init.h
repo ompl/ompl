@@ -19,6 +19,8 @@ namespace ompl::binding::base
     void init_NearestNeighborsType(nanobind::module_ &m);
     void init_PlannerStatus(nanobind::module_ &m);
     void init_PlannerTerminationCondition(nanobind::module_ &m);
+    void initTerminationconditions_CostConvergenceTerminationCondition(nanobind::module_ &m);
+    void initTerminationconditions_IterationTerminationCondition(nanobind::module_ &m);
     void init_ProblemDefinition(nanobind::module_ &m);
     void init_ProjectionEvaluator(nanobind::module_ &m);
     void init_SpaceInformation(nanobind::module_ &m);
