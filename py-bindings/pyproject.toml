@@ -48,3 +48,7 @@ args = [
     "-DOMPL_BUILD_TESTS=OFF",
     "-DVAMP_PORTABLE_BUILD=ON",
 ]
+
+[tool.cibuildwheel.windows]
+# The windows build already copies the vcpkg DLLs next to the module
+repair-wheel-command = ""

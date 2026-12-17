@@ -25,6 +25,9 @@ jobs:
         - os: macos-15
           arch: arm64
           id: macos_arm64
+        - os: windows-2025
+          arch: x86_64
+          id: windows_x86_64
 
     steps:
     - uses: actions/checkout@v4
@@ -50,17 +53,13 @@ jobs:
 
     - name: "Install Windows dependencies"
       if: runner.os == 'Windows'
-      uses: lukka/run-vcpkg@v11
-      id: runvcpkg
-      with:
-          vcpkgGitCommitId: da4b78d35084ec4e9808aa02017028da03b8d2ab
-          vcpkgTriplet: 'x64-windows'
-          vcpkgArguments: 'boost-dynamic-bitset boost-filesystem boost-graph boost-odeint boost-program-options boost-serialization boost-system boost-test eigen3 flann yaml-cpp'
+      shell: bash
+      run: echo "CMAKE_TOOLCHAIN_FILE=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
 
     - name: Determine available parallelism
       id: parallelism
       shell: bash
-      run: echo "jobs=$(getconf _NPROCESSORS_ONLN)" >> "$GITHUB_OUTPUT"
+      run: echo "jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)" >> "$GITHUB_OUTPUT"
 
     - name: Install Python dependencies
       run: |
@@ -92,7 +91,7 @@ jobs:
         build-dir: ${{ runner.workspace }}/build
         build-type: Release
         parallel: ${{ steps.parallelism.outputs.jobs }}
-        configure-options: -DOMPL_BUILD_DEMOS=OFF -DVAMP_PORTABLE_BUILD=ON -DMACHINE_SPEED_FACTOR=5.0 -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install -DOMPL_PYTHON_INSTALL_PREFIX=${{ runner.workspace }}/install/python -DCMAKE_TOOLCHAIN_FILE=${{ runner.workspace }}/ompl/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_GENERATOR_PLATFORM=x64
+        configure-options: -DOMPL_BUILD_DEMOS=OFF -DVAMP_PORTABLE_BUILD=ON -DMACHINE_SPEED_FACTOR=5.0 -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install -DOMPL_PYTHON_INSTALL_PREFIX=${{ runner.workspace }}/install/python -DCMAKE_GENERATOR_PLATFORM=x64
         run-test: true
         ctest-options: --output-on-failure
         install-build: true
