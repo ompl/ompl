@@ -149,7 +149,7 @@ BOOST_AUTO_TEST_CASE(PrunedWindingSearch)
         for (int turns = -8; turns <= 8; ++turns)
         {
             any = std::min(any, price(turns));
-            if (std::abs(offset + turns * 2. * M_PI) <= reach)
+            if (std::abs(offset + turns * boost::math::constants::two_pi<double>()) <= reach)
                 permitted = std::min(permitted, price(turns));
         }
         mattered += permitted > any * (1. + 1e-9);
