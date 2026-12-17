@@ -17,6 +17,12 @@ namespace ompl::binding::geometric
     void initPlannersKpiece_BKPIECE1(nanobind::module_ &m);
     void initPlannersKpiece_LBKPIECE1(nanobind::module_ &m);
     void initPlannersKpiece_Discretization(nanobind::module_ &m);
+    void initPlannersEst_EST(nanobind::module_ &m);
+    void initPlannersEst_BiEST(nanobind::module_ &m);
+    void initPlannersEst_ProjEST(nanobind::module_ &m);
+    void initPlannersSbl_SBL(nanobind::module_ &m);
+    void initPlannersPdst_PDST(nanobind::module_ &m);
+    void initPlannersStride_STRIDE(nanobind::module_ &m);
     void init_PathGeometric(nanobind::module_ &m);
     void init_PathSimplifier(nanobind::module_ &m);
     void init_SimpleSetup(nanobind::module_ &m);

@@ -100,6 +100,12 @@ NB_MODULE(_ompl, m)
     ompl::binding::geometric::initPlannersKpiece_BKPIECE1(geometric);
     ompl::binding::geometric::initPlannersKpiece_LBKPIECE1(geometric);
     ompl::binding::geometric::initPlannersKpiece_Discretization(geometric);
+    ompl::binding::geometric::initPlannersEst_EST(geometric);
+    ompl::binding::geometric::initPlannersEst_BiEST(geometric);
+    ompl::binding::geometric::initPlannersEst_ProjEST(geometric);
+    ompl::binding::geometric::initPlannersSbl_SBL(geometric);
+    ompl::binding::geometric::initPlannersPdst_PDST(geometric);
+    ompl::binding::geometric::initPlannersStride_STRIDE(geometric);
 
     nb::module_ control = m.def_submodule("control");
     ompl::binding::control::init_Control(control);
