@@ -20,6 +20,5 @@ void ompl::binding::base::initSpaces_SE2StateSpace(nb::module_ &m)
         .def(nb::init<>())
         .def("setBounds", &ompl::base::SE2StateSpace::setBounds)
         .def("getBounds", &ompl::base::SE2StateSpace::getBounds)
-        .def("allocState", &ompl::base::SE2StateSpace::allocState)
         .def("registerProjections", &ompl::base::SE2StateSpace::registerProjections);
 }

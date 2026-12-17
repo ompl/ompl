@@ -182,7 +182,6 @@ void ompl::binding::base::initSpaces_RealVectorStateSpace(nb::module_ &m)
         .def("equalStates", &ob::RealVectorStateSpace::equalStates)
         .def("interpolate", &ob::RealVectorStateSpace::interpolate)
         .def("allocDefaultStateSampler", &ob::RealVectorStateSpace::allocDefaultStateSampler)
-        .def("allocState", &ob::RealVectorStateSpace::allocState)
         .def("getValueAddressAtIndex", &ob::RealVectorStateSpace::getValueAddressAtIndex)
         .def("printState",
              [](const ob::RealVectorStateSpace &space, const ob::State *state) { space.printState(state, std::cout); })

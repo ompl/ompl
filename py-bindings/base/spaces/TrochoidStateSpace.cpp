@@ -31,8 +31,7 @@ void ompl::binding::base::initSpaces_TrochoidStateSpace(nb::module_ &m)
         .def("isMetricSpace", &ob::TrochoidStateSpace::isMetricSpace)
         .def("hasSymmetricDistance", &ob::TrochoidStateSpace::hasSymmetricDistance)
         .def("hasSymmetricInterpolate", &ob::TrochoidStateSpace::hasSymmetricInterpolate)
-        .def("validSegmentCount", &ob::TrochoidStateSpace::validSegmentCount)
-        .def("allocState", &ob::TrochoidStateSpace::allocState);
+        .def("validSegmentCount", &ob::TrochoidStateSpace::validSegmentCount);
 
     nb::class_<ob::DubinsMotionValidator<ob::TrochoidStateSpace>, ob::MotionValidator>(m, "TrochoidMotionValidator")
         .def(nb::init<ob::SpaceInformation *>());

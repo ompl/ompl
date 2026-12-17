@@ -87,6 +87,5 @@ void ompl::binding::base::initSpacesFlat_FlatStateSpace(nb::module_ &m)
         .def("sanityChecks", nb::overload_cast<>(&ob::FlatStateSpace::sanityChecks, nb::const_))
         .def("checkPlanner", &ob::FlatStateSpace::checkPlanner, nb::arg("planner"))
         .def("registerProjections", &ob::FlatStateSpace::registerProjections)
-        .def("setup", &ob::FlatStateSpace::setup)
-        .def("allocState", &ob::FlatStateSpace::allocState);
+        .def("setup", &ob::FlatStateSpace::setup);
 }

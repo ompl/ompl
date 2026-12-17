@@ -11,6 +11,7 @@
 #include "ompl/base/StateValidityChecker.h"
 #include "ompl/base/ValidStateSampler.h"
 #include "init.h"
+#include "OwnedState.h"
 
 namespace nb = nanobind;
 
@@ -130,18 +131,15 @@ void ompl::binding::base::init_SpaceInformation(nb::module_ &m)
         .def("getMotionValidator", nb::overload_cast<>(&ompl::base::SpaceInformation::getMotionValidator, nb::const_))
         .def("setStateValidityCheckingResolution", &ompl::base::SpaceInformation::setStateValidityCheckingResolution)
         .def("getStateValidityCheckingResolution", &ompl::base::SpaceInformation::getStateValidityCheckingResolution)
-        .def("allocState", [](const ompl::base::SpaceInformation &si) {
-            ompl::base::State* state = si.allocState();
-            return std::shared_ptr<ompl::base::State>(
-                state,
-                [&si](ompl::base::State* s) {
-                    si.freeState(s);
-                }
-            );
-        }, nb::keep_alive<0, 1>()) // Return value (index 0) keeps self (index 1) alive
+        .def(
+            "allocState", [](const ompl::base::SpaceInformation &si)
+            { return ompl::binding::base::ownedState(si, si.allocState()); }, nb::keep_alive<0, 1>())
         .def("freeState", &ompl::base::SpaceInformation::freeState)
         .def("copyState", &ompl::base::SpaceInformation::copyState)
-        .def("cloneState", &ompl::base::SpaceInformation::cloneState)
+        .def(
+            "cloneState", [](const ompl::base::SpaceInformation &si, const ompl::base::State *source)
+            { return ompl::binding::base::ownedState(si, si.cloneState(source)); }, nb::arg("source"),
+            nb::keep_alive<0, 1>())
 
         .def("allocStateSampler", &ompl::base::SpaceInformation::allocStateSampler)
         .def("allocValidStateSampler", &ompl::base::SpaceInformation::allocValidStateSampler)

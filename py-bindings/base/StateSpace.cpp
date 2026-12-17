@@ -9,6 +9,7 @@
 #include <sstream>
 #include "init.h"
 #include "validation.h"
+#include "OwnedState.h"
 
 namespace nb = nanobind;
 namespace ob = ompl::base;
@@ -36,7 +37,13 @@ void ompl::binding::base::init_StateSpace(nb::module_ &m)
         .def("getValidSegmentCountFactor", &ob::StateSpace::getValidSegmentCountFactor)
         .def("getLongestValidSegmentLength", &ob::StateSpace::getLongestValidSegmentLength)
         .def("computeSignature", &ob::StateSpace::computeSignature, nb::arg("signature"))
-        .def("cloneState", &ob::StateSpace::cloneState, nb::arg("source"), nb::rv_policy::take_ownership)
+        .def(
+            "allocState", [](const ob::StateSpace &space)
+            { return ompl::binding::base::ownedState(space, space.allocState()); }, nb::keep_alive<0, 1>())
+        .def(
+            "cloneState", [](const ob::StateSpace &space, const ob::State *source)
+            { return ompl::binding::base::ownedState(space, space.cloneState(source)); }, nb::arg("source"),
+            nb::keep_alive<0, 1>())
         .def("getSerializationLength", &ob::StateSpace::getSerializationLength)
         .def("getValueAddressAtIndex",
              nb::overload_cast<ob::State *, unsigned int>(&ob::StateSpace::getValueAddressAtIndex, nb::const_),
@@ -152,7 +159,6 @@ void ompl::binding::base::init_StateSpace(nb::module_ &m)
         .def("equalStates", &ob::CompoundStateSpace::equalStates)
         .def("interpolate", &ob::CompoundStateSpace::interpolate)
         .def("allocDefaultStateSampler", &ob::CompoundStateSpace::allocDefaultStateSampler)
-        .def("allocState", &ob::CompoundStateSpace::allocState)
         .def("freeState", &ob::CompoundStateSpace::freeState)
         .def("getValueAddressAtIndex", &ob::CompoundStateSpace::getValueAddressAtIndex);
 }
