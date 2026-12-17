@@ -627,7 +627,7 @@ BOOST_AUTO_TEST_CASE(LoadCorruptEmptyStateBuffer)
         base::PlannerDataVertex vtx(state);
         MalformedStorage::PlannerDataVertexData vertexData;
         vertexData.v_ = &vtx;
-        vertexData.type_ = MalformedStorage::PlannerDataVertexData::STANDARD;
+        vertexData.type_ = decltype(vertexData.type_)::STANDARD;
         // The state space expects 2 * sizeof(double) bytes; store none at all.
         vertexData.state_.clear();
         oa << vertexData;
@@ -659,7 +659,7 @@ BOOST_AUTO_TEST_CASE(LoadCorruptShortStateBuffer)
         base::PlannerDataVertex vtx(state);
         MalformedStorage::PlannerDataVertexData vertexData;
         vertexData.v_ = &vtx;
-        vertexData.type_ = MalformedStorage::PlannerDataVertexData::STANDARD;
+        vertexData.type_ = decltype(vertexData.type_)::STANDARD;
         // The state space expects 2 * sizeof(double) bytes; store only one.
         vertexData.state_.resize(sizeof(double));
         oa << vertexData;
