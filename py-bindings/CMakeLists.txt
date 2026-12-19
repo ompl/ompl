@@ -7,6 +7,9 @@ nanobind_add_module(_ompl
     ${PY_OMPL_SOURCES}
 )
 
+set(OMPL_PYTHON_INSTALL_PREFIX "" CACHE PATH
+    "Path to directory where OMPL python module will be installed")
+
 # Ask Python's sysconfig where 'purelib' lands under CMAKE_INSTALL_PREFIX, then
 # strip the prefix to get a relative path. Matches ament_cmake_python's
 # algorithm so the result honors distro conventions (dist-packages on Debian,
@@ -33,7 +36,7 @@ print(os.path.relpath(sysconfig.get_path('purelib', **kwargs),
             "(exit ${_ompl_py_query_result}). Set OMPL_PYTHON_INSTALL_PREFIX manually.")
     endif()
     set(OMPL_PYTHON_INSTALL_PREFIX "${_ompl_default_py_install}" CACHE PATH
-        "Path to directory where OMPL python module will be installed")
+        "Path to directory where OMPL python module will be installed" FORCE)
 endif()
 message(STATUS "OMPL Python module install location: ${OMPL_PYTHON_INSTALL_PREFIX}")
 if(OMPL_PYTHON_INSTALL_PREFIX)
@@ -101,8 +104,21 @@ add_custom_command(
 
 # install module
 install(TARGETS _ompl LIBRARY DESTINATION ${OMPL_PYTHON_INSTALL_DIR})
-# install ompl shared lib
-install(TARGETS ompl DESTINATION ${OMPL_PYTHON_INSTALL_DIR})
+# install ompl shared lib (a static lib is already linked into the module)
+if(OMPL_BUILD_SHARED)
+    install(TARGETS ompl DESTINATION ${OMPL_PYTHON_INSTALL_DIR})
+endif()
+# Unlike other OSes, windows needs system DLL dependencies copied next to the module
+# The weird regex excludes the cpython DLL itself
+if(WIN32)
+    if(CMAKE_VERSION VERSION_LESS 3.21)
+        message(WARNING "CMake >= 3.21 is needed to install the DLLs that the "
+            "OMPL Python module depends on; copy them next to the module manually.")
+    else()
+        install(FILES "$<FILTER:$<TARGET_RUNTIME_DLLS:_ompl>,EXCLUDE,/python[0-9]*\\.dll$>"
+            DESTINATION ${OMPL_PYTHON_INSTALL_DIR})
+    endif()
+endif()
 # install python stubs
 install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ompl/_ompl
         DESTINATION ${OMPL_PYTHON_INSTALL_DIR}

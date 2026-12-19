@@ -25,6 +25,9 @@ jobs:
         - os: macos-15
           arch: arm64
           id: macos_arm64
+        - os: windows-2025
+          arch: x86_64
+          id: windows_x86_64
 
     steps:
     - uses: actions/checkout@v4
@@ -48,19 +51,10 @@ jobs:
       if: runner.os == 'macOS'
       run: brew install boost eigen flann ode yaml-cpp
 
-    - name: "Install Windows dependencies"
-      if: runner.os == 'Windows'
-      uses: lukka/run-vcpkg@v11
-      id: runvcpkg
-      with:
-          vcpkgGitCommitId: da4b78d35084ec4e9808aa02017028da03b8d2ab
-          vcpkgTriplet: 'x64-windows'
-          vcpkgArguments: 'boost-dynamic-bitset boost-filesystem boost-graph boost-odeint boost-program-options boost-serialization boost-system boost-test eigen3 flann yaml-cpp'
-
     - name: Determine available parallelism
       id: parallelism
       shell: bash
-      run: echo "jobs=$(getconf _NPROCESSORS_ONLN)" >> "$GITHUB_OUTPUT"
+      run: echo "jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)" >> "$GITHUB_OUTPUT"
 
     - name: Install Python dependencies
       run: |
@@ -85,17 +79,57 @@ jobs:
         cmake -B build -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install
         cmake --build build --parallel ${{ steps.parallelism.outputs.jobs }}
 
+    - name: Compute vcpkg cache key (Windows)
+      if: runner.os == 'Windows'
+      id: vcpkg-key
+      shell: bash
+      run: |
+        vcpkg_commit="$(git -C "$VCPKG_INSTALLATION_ROOT" rev-parse HEAD)"
+        echo "key=vcpkg-${ImageOS}-${ImageVersion}-${vcpkg_commit}-${VCPKG_TRIPLET}-${{ hashFiles('vcpkg.json') }}" >> "$GITHUB_OUTPUT"
+      env:
+        VCPKG_TRIPLET: x64-windows-release
+
+    - name: Restore vcpkg binary cache (Windows)
+      if: runner.os == 'Windows'
+      id: vcpkg-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/AppData/Local/vcpkg/archives
+        key: ${{ steps.vcpkg-key.outputs.key }}
+
+    - name: Configure (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        workspace="$(cygpath -m '${{ runner.workspace }}')"
+        cmake -S . -B "$workspace/build" -A x64 \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake" \
+          -DVCPKG_TARGET_TRIPLET=x64-windows-release \
+          -DVCPKG_HOST_TRIPLET=x64-windows-release \
+          -DVCPKG_INSTALLED_DIR="$workspace/vcpkg_installed" \
+          -DPython_EXECUTABLE="$(cygpath -m "$(python -c 'import sys; print(sys.executable)')")" \
+          -DOMPL_BUILD_DEMOS=OFF \
+          -DVAMP_PORTABLE_BUILD=ON \
+          -DMACHINE_SPEED_FACTOR=5.0 \
+          -DCMAKE_INSTALL_PREFIX="$workspace/install" \
+          -DOMPL_PYTHON_INSTALL_PREFIX="$workspace/install/python"
+
+    - name: Save vcpkg binary cache (Windows)
+      if: runner.os == 'Windows' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/AppData/Local/vcpkg/archives
+        key: ${{ steps.vcpkg-key.outputs.key }}
+
     - name: Build & Test (Windows)
       if: runner.os == 'Windows'
-      uses: ashutoshvarma/action-cmake-build@master
-      with:
-        build-dir: ${{ runner.workspace }}/build
-        build-type: Release
-        parallel: ${{ steps.parallelism.outputs.jobs }}
-        configure-options: -DOMPL_BUILD_DEMOS=OFF -DVAMP_PORTABLE_BUILD=ON -DMACHINE_SPEED_FACTOR=5.0 -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install -DOMPL_PYTHON_INSTALL_PREFIX=${{ runner.workspace }}/install/python -DCMAKE_TOOLCHAIN_FILE=${{ runner.workspace }}/ompl/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_GENERATOR_PLATFORM=x64
-        run-test: true
-        ctest-options: --output-on-failure
-        install-build: true
+      shell: bash
+      run: |
+        workspace="$(cygpath -m '${{ runner.workspace }}')"
+        cmake --build "$workspace/build" --config Release --parallel ${{ steps.parallelism.outputs.jobs }}
+        cmake --install "$workspace/build" --config Release
+        ctest --test-dir "$workspace/build" -C Release --output-on-failure
 
     - name: Run Python tests (python install dir)
       env:
@@ -104,8 +138,17 @@ jobs:
         pytest tests/pytests --ignore=tests/pytests/deprecated
 
     - name: Install python wheel (scikit-build)
+      shell: bash
       run: |
-        pip install ./py-bindings
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          pip install ./py-bindings \
+            -C cmake.define.CMAKE_TOOLCHAIN_FILE="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake" \
+            -C cmake.define.VCPKG_TARGET_TRIPLET=x64-windows-release \
+            -C cmake.define.VCPKG_HOST_TRIPLET=x64-windows-release \
+            -C cmake.define.VCPKG_INSTALLED_DIR="$(cygpath -m '${{ runner.workspace }}')/vcpkg_installed"
+        else
+          pip install ./py-bindings
+        fi
 
     - name: Run Python tests (scikit-build)
       run: |
