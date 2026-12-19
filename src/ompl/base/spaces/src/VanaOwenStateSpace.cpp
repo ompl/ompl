@@ -36,20 +36,146 @@
 
 #include "ompl/base/spaces/VanaOwenStateSpace.h"
 #include "ompl/tools/config/MagicConstants.h"
+#include "ompl/util/Exception.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <boost/math/tools/toms748_solve.hpp>
 
 using namespace ompl::base;
 
 namespace
 {
-    constexpr double onepi = boost::math::constants::pi<double>();
     constexpr double twopi = 2. * boost::math::constants::pi<double>();
 
     // tolerance for boost root finding algorithm
-    boost::math::tools::eps_tolerance<double> TOLERANCE(10);
+    const boost::math::tools::eps_tolerance<double> TOLERANCE(20);
+
+    // max # iterations for boost root finding algorithm
+    constexpr std::uintmax_t ROOT_MAX_ITER = 32;
+
+    // residual tolerance for an exact pitch match
+    constexpr double ROOT_TOL = 1e-5;
 
     // max # iterations for doubling turning radius for initial solution path
     constexpr unsigned int MAX_ITER = 64;
+
+    struct RootResult
+    {
+        double x;
+        double fx;
+        bool exact;
+    };
+
+    // Solve f(x) == 0 on [lo, hi] with f(lo) <= 0 <= f(hi).
+    // Dubins path length can jump discontinuously; if direct root finding lands on
+    // a jump discontinuity, scan sub-intervals for a continuous zero crossing and
+    // otherwise return the tightest feasible point with f(x) >= 0.
+    template <typename F>
+    std::optional<RootResult> solveRootOrFeasible(F &&f, double lo, double hi, double flo, double fhi)
+    {
+        if (flo >= -1e-7 && flo <= ROOT_TOL)
+        {
+            return RootResult{lo, flo, true};
+        }
+        if (fhi >= -1e-7 && fhi <= ROOT_TOL)
+        {
+            return RootResult{hi, fhi, true};
+        }
+
+        std::optional<RootResult> bestFeasible;
+        auto recordFeasible = [&](double x, double fx)
+        {
+            if (fx >= -ROOT_TOL && (!bestFeasible || fx < bestFeasible->fx))
+            {
+                bestFeasible = RootResult{x, fx, std::abs(fx) <= ROOT_TOL};
+            }
+        };
+        if (fhi >= 0.)
+        {
+            recordFeasible(hi, fhi);
+        }
+
+        auto tryBracket = [&](double a, double b, double fa, double fb) -> std::optional<RootResult>
+        {
+            if (fa >= -1e-7 && fa <= ROOT_TOL)
+            {
+                return RootResult{a, fa, true};
+            }
+            if (fb >= -1e-7 && fb <= ROOT_TOL)
+            {
+                return RootResult{b, fb, true};
+            }
+            if ((fa > 0. && fb > 0.) || (fa < 0. && fb < 0.))
+            {
+                return std::nullopt;
+            }
+            std::uintmax_t iter = ROOT_MAX_ITER;
+            auto res = boost::math::tools::toms748_solve(f, a, b, fa, fb, TOLERANCE, iter);
+            const double mid = .5 * (res.first + res.second);
+            const double fmid = f(mid);
+            const double f1 = f(res.first);
+            const double f2 = f(res.second);
+            std::optional<RootResult> exact;
+            auto considerExact = [&](double x, double fx)
+            {
+                if (std::abs(fx) <= ROOT_TOL)
+                {
+                    if (!exact || (fx >= 0. && (exact->fx < 0. || fx < exact->fx)) ||
+                        (exact->fx < 0. && fx < 0. && std::abs(fx) < std::abs(exact->fx)))
+                    {
+                        exact = RootResult{x, fx, true};
+                    }
+                }
+            };
+            considerExact(mid, fmid);
+            considerExact(res.first, f1);
+            considerExact(res.second, f2);
+            if (exact)
+            {
+                return exact;
+            }
+            recordFeasible(res.first, f1);
+            recordFeasible(mid, fmid);
+            recordFeasible(res.second, f2);
+            return std::nullopt;
+        };
+
+        if (flo <= 0. && fhi >= 0.)
+        {
+            if (auto exact = tryBracket(lo, hi, flo, fhi))
+            {
+                return exact;
+            }
+        }
+
+        constexpr int numSubIntervals = 16;
+        double prevX = lo;
+        double prevF = flo;
+        for (int i = 1; i <= numSubIntervals; ++i)
+        {
+            const double curX = lo + (hi - lo) * static_cast<double>(i) / numSubIntervals;
+            const double curF = (i == numSubIntervals) ? fhi : f(curX);
+            if (curF >= -1e-7 && curF <= ROOT_TOL)
+            {
+                return RootResult{curX, curF, true};
+            }
+            if (curF >= 0.)
+            {
+                recordFeasible(curX, curF);
+            }
+            if ((prevF < 0. && curF > 0.) || (prevF > 0. && curF < 0.))
+            {
+                if (auto exact = tryBracket(prevX, curX, prevF, curF))
+                {
+                    return exact;
+                }
+            }
+            prevX = curX;
+            prevF = curF;
+        }
+        return bestFeasible;
+    }
 
     void turn(const State *from, double turnRadius, double angle, State *state)
     {
@@ -70,6 +196,11 @@ VanaOwenStateSpace::VanaOwenStateSpace(double turningRadius, double maxPitch)
 VanaOwenStateSpace::VanaOwenStateSpace(double turningRadius, std::pair<double, double> pitchRange)
   : rho_(turningRadius), minPitch_(pitchRange.first), maxPitch_(pitchRange.second), dubinsSpace_(turningRadius)
 {
+    if (!(turningRadius > 0.))
+        throw Exception("Turning radius must be strictly positive");
+    if (!(pitchRange.first > -boost::math::double_constants::half_pi && pitchRange.first < 0. &&
+          pitchRange.second > 0. && pitchRange.second < boost::math::double_constants::half_pi))
+        throw Exception("Pitch range must satisfy -pi/2 < minPitch < 0 < maxPitch < pi/2");
     setName("VanaOwen" + getName());
     type_ = STATE_SPACE_VANA_OWEN;
     auto space = std::make_shared<RealVectorStateSpace>(4);
@@ -135,50 +266,59 @@ bool VanaOwenStateSpace::isValid(DubinsStateSpace::PathType const &path, StateTy
 {
     // in three cases the result is invalid:
     // 1. path of type CCC (i.e., RLR or LRL)
-    // 2. pitch smaller than minPitch_
-    // 3. pitch greater than maxPitch_
-    if ((path.type_->at(1) != DubinsStateSpace::DUBINS_STRAIGHT) ||
-        (path.type_->at(0) == DubinsStateSpace::DUBINS_RIGHT && state->pitch() - path.length_[0] < minPitch_) ||
-        (path.type_->at(0) == DubinsStateSpace::DUBINS_LEFT && state->pitch() + path.length_[0] > maxPitch_))
-    {
+    // 2. intermediate pitch outside [minPitch_, maxPitch_]
+    // 3. final pitch outside [minPitch_, maxPitch_] (2*pi wrap-around on segment 2)
+    if (path.type_->at(1) != DubinsStateSpace::DUBINS_STRAIGHT)
         return false;
-    }
-
-    return true;
+    constexpr double eps = 1e-6;
+    const double midPitch =
+        state->pitch() + (path.type_->at(0) == DubinsStateSpace::DUBINS_LEFT ? path.length_[0] : -path.length_[0]);
+    if (!(midPitch >= minPitch_ - eps && midPitch <= maxPitch_ + eps))
+        return false;
+    const double endPitch =
+        midPitch + (path.type_->at(2) == DubinsStateSpace::DUBINS_LEFT ? path.length_[2] : -path.length_[2]);
+    return endPitch >= minPitch_ - eps && endPitch <= maxPitch_ + eps;
 }
 
 bool VanaOwenStateSpace::decoupled(const StateType *from, const StateType *to, double radius, PathType &result,
                                    std::array<DubinsStateSpace::StateType *, 3> &scratch) const
 {
+    auto verticalRadiusFor = [this](double r)
+    {
+        if (r <= rho_)
+            return std::numeric_limits<double>::infinity();
+        const double ratio = rho_ / r;
+        return rho_ / std::sqrt((1. - ratio) * (1. + ratio));
+    };
+
     result.horizontalRadius_ = radius;
-    result.verticalRadius_ = 1. / std::sqrt(1. / (rho_ * rho_) - 1. / (radius * radius));
+    result.verticalRadius_ = verticalRadiusFor(radius);
     result.deltaZ_ = (*to)[2] - (*from)[2];
     // note that we are exploiting properties of the memory layout of state types
     result.pathXY_ = dubinsSpace_.getPath(from, to, radius);
     result.phi_ = 0.;
     result.numTurns_ = 0;
 
+    auto startSZ = result.startSZ_, endSZ = scratch[0];
+    startSZ->setXY(0., (*from)[2]);
+    startSZ->setYaw(from->pitch());
+
     // can't change altitude if vertical turning radius is infinite, but that's ok if we don't need a vertical turn
     if (!std::isfinite(result.verticalRadius_))
     {
-        if (std::abs(result.deltaZ_) < 1e-8 && std::abs(to->pitch() - from->pitch()) < 1e-8)
+        if (std::abs(result.deltaZ_) < 1e-8 && std::abs(to->pitch() - from->pitch()) < 1e-8 &&
+            (std::abs(from->pitch()) < 1e-8 || radius * result.pathXY_.length() < 1e-8))
         {
             result.pathSZ_.type_ = &DubinsStateSpace::dubinsPathType()[0];  // LSL type
-            result.pathSZ_.length_[0] = result.pathSZ_.length_[2] = 0.;
-            result.pathSZ_.length_[1] = result.deltaZ_;
+            result.pathSZ_.length_[0] = result.pathSZ_.length_[1] = result.pathSZ_.length_[2] = 0.;
             // don't break length() and interpolation()
             result.verticalRadius_ = 0.;
             return true;
         }
-        else
-            return false;
+        return false;
     }
 
-    double len = radius * result.pathXY_.length();
-    auto startSZ = result.startSZ_, endSZ = scratch[0];
-
-    startSZ->setXY(0., (*from)[2]);
-    startSZ->setYaw(from->pitch());
+    const double len = radius * result.pathXY_.length();
     endSZ->setXY(len, (*to)[2]);
     endSZ->setYaw(to->pitch());
     result.pathSZ_ = dubinsSpace_.getPath(startSZ, endSZ, result.verticalRadius_);
@@ -188,117 +328,254 @@ bool VanaOwenStateSpace::decoupled(const StateType *from, const StateType *to, d
         return true;
     }
 
-    double pitch = (result.deltaZ_ < 0) ? minPitch_ : maxPitch_, tanPitch = tan(pitch);
-    auto s1b = scratch[1], s2b = scratch[2];
-    double turnS, turnZ;
-    auto update = [&, this](double r, bool skipInit = false)
-    {
-        if (!skipInit)
-        {
-            result.horizontalRadius_ = r;
-            result.verticalRadius_ = 1. / std::sqrt(1. / (rho_ * rho_) - 1. / (r * r));
-            result.pathXY_ = dubinsSpace_.getPath(from, to, result.horizontalRadius_);
-        }
-        endSZ->setX((result.pathXY_.length() + twopi * result.numTurns_) * r);
-        turn(startSZ, result.verticalRadius_, pitch - from->pitch(), s1b);
-        assert(std::abs(s1b->getYaw() - pitch) < 1e-8);
-        dubinsSpace_.copyState(s2b, endSZ);
-        s2b->setYaw(s2b->getYaw() + onepi);
-        turn(s2b, result.verticalRadius_, pitch - to->pitch(), s2b);
-        assert(std::abs(s2b->getYaw() - pitch - onepi) < 1e-8);
-        turnS = (s1b->getX() - startSZ->getX()) + (endSZ->getX() - s2b->getX());
-        turnZ = (s1b->getY() - startSZ->getY()) + (endSZ->getY() - s2b->getY());
-    };
-    update(radius, true);
+    const double pitch = (result.deltaZ_ < 0.) ? minPitch_ : maxPitch_;
+    const double tanPitch = std::tan(pitch);
+    const double dir = (result.deltaZ_ < 0.) ? -1. : 1.;
+    const double absTanPitch = std::abs(tanPitch);
+    const double sinP = std::sin(pitch), cosP = std::cos(pitch);
+    const double sinP1 = std::sin(from->pitch()), cosP1 = std::cos(from->pitch());
+    const double sinP2 = std::sin(to->pitch()), cosP2 = std::cos(to->pitch());
 
-    double highAltitudeS = len + twopi * radius;
-    double highAltitudeZ = turnZ + (highAltitudeS - turnS) * tanPitch;
-    if (std::abs(result.deltaZ_) > std::abs(highAltitudeZ))
+    auto computeTurnSZ = [&](double rv, double &turnS, double &turnZ)
+    {
+        const double r1 = (pitch > from->pitch()) ? rv : -rv;
+        const double r2 = (to->pitch() > pitch) ? rv : -rv;
+        turnS = r1 * (sinP - sinP1) + r2 * (sinP2 - sinP);
+        turnZ = r1 * (-cosP + cosP1) + r2 * (-cosP2 + cosP);
+    };
+
+    auto residualFor = [&](double horizLen, double rv)
+    {
+        double turnS, turnZ;
+        computeTurnSZ(rv, turnS, turnZ);
+        return (horizLen - turnS) * absTanPitch + dir * (turnZ - result.deltaZ_);
+    };
+
+    double turnS0, turnZ0;
+    computeTurnSZ(result.verticalRadius_, turnS0, turnZ0);
+    const double highAltitudeS = len + twopi * radius;
+    const double fHigh = (highAltitudeS - turnS0) * absTanPitch + dir * (turnZ0 - result.deltaZ_);
+
+    if (fHigh < 0. || highAltitudeS < turnS0)
     {
         // high altitude path
-        result.numTurns_ = std::floor((std::abs((result.deltaZ_ - turnZ) / tanPitch) - len + turnS) / (twopi * radius));
-        auto radiusFun = [&, this](double r)
+        const double reqS = turnS0 + (result.deltaZ_ - turnZ0) / tanPitch;
+        const auto kMax = static_cast<unsigned int>(std::max(1., std::floor((reqS - len) / (twopi * radius))));
+        std::optional<PathType> bestFeasible;
+        double bestLength = std::numeric_limits<double>::infinity();
+        PathType cand;
+
+        auto buildHighCandidate = [&](double r, unsigned int k, PathType &out) -> bool
         {
-            update(r);
-            result.pathSZ_ = dubinsSpace_.getPath(startSZ, endSZ, result.verticalRadius_);
-            return ((result.pathXY_.length() + twopi * result.numTurns_) * r - turnS) * tanPitch + turnZ -
-                   result.deltaZ_;
-        };
-        std::uintmax_t iter = MAX_ITER;
-        try
-        {
-            auto root = boost::math::tools::toms748_solve(radiusFun, radius, 3. * radius, TOLERANCE, iter);
-            auto rval = radiusFun(.5 * (root.first + root.second));
-            if (iter >= MAX_ITER)
-                OMPL_WARN("Maximum number of iterations exceeded for high altitude Vana-Owen path");
-            return std::abs(rval) < 1e-4;
-        }
-        catch (std::domain_error &e)
-        {
-            return false;
-        }
-    }
-    else
-    {
-        // medium altitude path
-        auto zi = scratch[1];
-        auto phiFun = [&, this](double phi)
-        {
-            if (std::abs(phi) > twopi)
-                throw std::domain_error("phi too large");
-            turn(from, radius, phi, zi);
-            return (std::abs(phi) + dubinsSpace_.getPath(zi, to).length()) * radius * std::abs(tanPitch) -
-                   std::abs(result.deltaZ_);
+            out.horizontalRadius_ = r;
+            out.verticalRadius_ = verticalRadiusFor(r);
+            out.deltaZ_ = result.deltaZ_;
+            out.phi_ = 0.;
+            out.numTurns_ = k;
+            out.pathXY_ = dubinsSpace_.getPath(from, to, r);
+            out.startSZ_->setXY(0., (*from)[2]);
+            out.startSZ_->setYaw(from->pitch());
+            endSZ->setXY((out.pathXY_.length() + twopi * k) * r, (*to)[2]);
+            endSZ->setYaw(to->pitch());
+            out.pathSZ_ = dubinsSpace_.getPath(out.startSZ_, endSZ, out.verticalRadius_);
+            return isValid(out.pathSZ_, from);
         };
 
-        try
+        auto trySpirals = [&](unsigned int k) -> bool
         {
-            std::uintmax_t iter = MAX_ITER;
-            result.phi_ = 0.1;
-            auto root = boost::math::tools::bracket_and_solve_root(phiFun, result.phi_, 2., true, TOLERANCE, iter);
-            result.phi_ = .5 * (root.first + root.second);
-            if (std::abs(phiFun(result.phi_)) > .01)
-                throw std::domain_error("fail");
-        }
-        catch (...)
-        {
-            try
+            auto radiusFun = [&, k](double r)
             {
-                std::uintmax_t iter = MAX_ITER;
-                result.phi_ = -.1;
-                auto root = boost::math::tools::bracket_and_solve_root(phiFun, result.phi_, 2., true, TOLERANCE, iter);
-                result.phi_ = .5 * (root.first + root.second);
+                const double rv = verticalRadiusFor(r);
+                const double hlen = (dubinsSpace_.getPath(from, to, r).length() + twopi * k) * r;
+                return residualFor(hlen, rv);
+            };
+            const double fLo = residualFor((result.pathXY_.length() + twopi * k) * radius, result.verticalRadius_);
+            double rHi = (k > 0) ? std::max(radius * 2., reqS / (twopi * k)) : radius * 2.;
+            double fHi = radiusFun(rHi);
+            for (int step = 0; step < 32 && fHi < 0.; ++step)
+            {
+                rHi *= 2.;
+                fHi = radiusFun(rHi);
             }
-            catch (...)
+            if (fHi < 0.)
             {
-                // OMPL_ERROR("this shouldn't be happening!");
                 return false;
             }
+            if (auto sol = solveRootOrFeasible(radiusFun, radius, rHi, fLo, fHi))
+            {
+                if (buildHighCandidate(sol->x, k, cand))
+                {
+                    if (sol->exact)
+                    {
+                        result = cand;
+                        return true;
+                    }
+                    const double candLen = cand.length();
+                    if (candLen < bestLength)
+                    {
+                        bestLength = candLen;
+                        bestFeasible = cand;
+                    }
+                }
+            }
+            return false;
+        };
+
+        if (trySpirals(kMax))
+        {
+            return true;
         }
-        result.pathXY_ = dubinsSpace_.getPath(zi, to, radius);
-        endSZ->setX((result.pathXY_.length() + result.phi_) * radius);
-        result.pathSZ_ = dubinsSpace_.getPath(startSZ, endSZ, result.verticalRadius_);
-        return std::abs(phiFun(result.phi_)) < .01 && isValid(result.pathSZ_, from);
+        if (kMax >= 1 && trySpirals(kMax - 1))
+        {
+            return true;
+        }
+        if (bestFeasible)
+        {
+            result = *bestFeasible;
+            return true;
+        }
+        if (buildHighCandidate(radius, kMax + 1, cand))
+        {
+            result = cand;
+            return true;
+        }
+        return false;
     }
-    return true;
+
+    // medium altitude path
+    {
+        auto zi = scratch[1];
+        const double f0 = (len - turnS0) * absTanPitch + dir * (turnZ0 - result.deltaZ_);
+        std::optional<PathType> bestPath;
+        double bestLength = std::numeric_limits<double>::infinity();
+        PathType cand;
+
+        auto considerCandidate = [&](const PathType &c)
+        {
+            const double candLen = c.length();
+            if (candLen < bestLength)
+            {
+                bestLength = candLen;
+                bestPath = c;
+            }
+        };
+
+        auto buildMedCandidate = [&](double phi, PathType &out) -> bool
+        {
+            out.horizontalRadius_ = radius;
+            out.verticalRadius_ = result.verticalRadius_;
+            out.deltaZ_ = result.deltaZ_;
+            out.phi_ = phi;
+            out.numTurns_ = 0;
+            turn(from, radius, phi, zi);
+            out.pathXY_ = dubinsSpace_.getPath(zi, to, radius);
+            out.startSZ_->setXY(0., (*from)[2]);
+            out.startSZ_->setYaw(from->pitch());
+            endSZ->setXY((out.pathXY_.length() + std::abs(phi)) * radius, (*to)[2]);
+            endSZ->setYaw(to->pitch());
+            out.pathSZ_ = dubinsSpace_.getPath(out.startSZ_, endSZ, out.verticalRadius_);
+            return isValid(out.pathSZ_, from);
+        };
+
+        for (double sign : {1.0, -1.0})
+        {
+            auto phiFun = [&, sign](double alpha)
+            {
+                turn(from, radius, sign * alpha, zi);
+                const double hlen = (alpha + dubinsSpace_.getPath(zi, to, radius).length()) * radius;
+                return (hlen - turnS0) * absTanPitch + dir * (turnZ0 - result.deltaZ_);
+            };
+            if (auto sol = solveRootOrFeasible(phiFun, 0., twopi, f0, fHigh))
+            {
+                if (sol->x > 0. && buildMedCandidate(sign * sol->x, cand))
+                {
+                    if (sol->exact)
+                    {
+                        result = cand;
+                        return true;
+                    }
+                    considerCandidate(cand);
+                }
+            }
+        }
+
+        // If f0 >= 0 (e.g. short horizontal segment where vertical curvature prevented low-altitude validity),
+        // scan nonzero turn angles for the shortest valid medium-altitude path.
+        if (!bestPath && f0 >= 0.)
+        {
+            constexpr int numSamples = 16;
+            for (double sign : {1.0, -1.0})
+            {
+                for (int i = 1; i < numSamples; ++i)
+                {
+                    const double phi = sign * twopi * static_cast<double>(i) / numSamples;
+                    if (buildMedCandidate(phi, cand))
+                    {
+                        considerCandidate(cand);
+                    }
+                }
+            }
+        }
+
+        // Single full spiral fallback (also breaks ties when medium-altitude degenerates to a full circle,
+        // such as pure vertical climbs).
+        {
+            cand.horizontalRadius_ = radius;
+            cand.verticalRadius_ = result.verticalRadius_;
+            cand.deltaZ_ = result.deltaZ_;
+            cand.phi_ = 0.;
+            cand.numTurns_ = 1;
+            cand.pathXY_ = result.pathXY_;
+            cand.startSZ_->setXY(0., (*from)[2]);
+            cand.startSZ_->setYaw(from->pitch());
+            endSZ->setXY(highAltitudeS, (*to)[2]);
+            endSZ->setYaw(to->pitch());
+            cand.pathSZ_ = dubinsSpace_.getPath(cand.startSZ_, endSZ, cand.verticalRadius_);
+            if (isValid(cand.pathSZ_, from) && (!bestPath || cand.length() <= bestLength + 1e-6))
+            {
+                bestPath = cand;
+            }
+        }
+
+        if (bestPath)
+        {
+            result = *bestPath;
+            return true;
+        }
+        return false;
+    }
 }
 
 std::optional<VanaOwenStateSpace::PathType> VanaOwenStateSpace::getPath(const State *state1, const State *state2) const
 {
     auto from = state1->as<StateType>(), to = state2->as<StateType>();
-    double radiusMultiplier = 1.5;
     std::array<DubinsStateSpace::StateType *, 3> scratch;
     PathType path;
 
-    unsigned int iter = 0;
     std::generate(scratch.begin(), scratch.end(),
                   [this]() { return dubinsSpace_.allocState()->as<DubinsStateSpace::StateType>(); });
 
-    while (!decoupled(from, to, rho_ * radiusMultiplier, path, scratch) && iter++ < MAX_ITER)
+    if (decoupled(from, to, rho_, path, scratch))
     {
+        for (auto s : scratch)
+            dubinsSpace_.freeState(s);
+        return path;
+    }
+
+    double radiusMultiplier = 1.5;
+    double prevMultiplier = 1.;
+    bool found = false;
+    for (unsigned int iter = 0; iter < MAX_ITER; ++iter)
+    {
+        if (decoupled(from, to, rho_ * radiusMultiplier, path, scratch))
+        {
+            found = true;
+            break;
+        }
+        prevMultiplier = radiusMultiplier;
         radiusMultiplier *= 2.;
     }
-    if (iter >= MAX_ITER)
+    if (!found)
     {
         OMPL_ERROR("Maximum number of iterations exceeded in VanaOwenStateSpace::PathType");
         for (auto s : scratch)
@@ -306,13 +583,38 @@ std::optional<VanaOwenStateSpace::PathType> VanaOwenStateSpace::getPath(const St
         return {};
     }
 
-    // Local optimalization between horizontal and vertical radii
-    double step = .1, radiusMultiplier2, minLength = path.length(), length;
     PathType path2;
-    while (std::abs(step) > tolerance_)
+    double minLength = path.length(), length;
+    if (prevMultiplier > 1.)
     {
-        radiusMultiplier2 = std::max(1., radiusMultiplier + step);
-        if (decoupled(from, to, rho_ * radiusMultiplier2, path2, scratch) && (length = path2.length()) < minLength)
+        double lo = prevMultiplier, hi = radiusMultiplier;
+        for (int i = 0; i < 12; ++i)
+        {
+            const double mid = .5 * (lo + hi);
+            if (decoupled(from, to, rho_ * mid, path2, scratch))
+            {
+                hi = mid;
+                if ((length = path2.length()) < minLength)
+                {
+                    radiusMultiplier = mid;
+                    path = path2;
+                    minLength = length;
+                }
+            }
+            else
+            {
+                lo = mid;
+            }
+        }
+    }
+
+    // Local optimization between horizontal and vertical radii
+    double step = .1 * radiusMultiplier;
+    while (std::abs(step) > tolerance_ * std::max(1., radiusMultiplier))
+    {
+        const double radiusMultiplier2 = std::max(1., radiusMultiplier + step);
+        if (radiusMultiplier2 != radiusMultiplier && decoupled(from, to, rho_ * radiusMultiplier2, path2, scratch) &&
+            (length = path2.length()) < minLength)
         {
             radiusMultiplier = radiusMultiplier2;
             path = path2;
