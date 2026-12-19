@@ -51,11 +51,6 @@ jobs:
       if: runner.os == 'macOS'
       run: brew install boost eigen flann ode yaml-cpp
 
-    - name: "Install Windows dependencies"
-      if: runner.os == 'Windows'
-      shell: bash
-      run: echo "CMAKE_TOOLCHAIN_FILE=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
-
     - name: Determine available parallelism
       id: parallelism
       shell: bash
@@ -86,15 +81,21 @@ jobs:
 
     - name: Build & Test (Windows)
       if: runner.os == 'Windows'
-      uses: ashutoshvarma/action-cmake-build@master
-      with:
-        build-dir: ${{ runner.workspace }}/build
-        build-type: Release
-        parallel: ${{ steps.parallelism.outputs.jobs }}
-        configure-options: -DOMPL_BUILD_DEMOS=OFF -DVAMP_PORTABLE_BUILD=ON -DMACHINE_SPEED_FACTOR=5.0 -DCMAKE_INSTALL_PREFIX=${{ runner.workspace }}/install -DOMPL_PYTHON_INSTALL_PREFIX=${{ runner.workspace }}/install/python -DCMAKE_GENERATOR_PLATFORM=x64
-        run-test: true
-        ctest-options: --output-on-failure
-        install-build: true
+      shell: bash
+      run: |
+        workspace="$(cygpath -m '${{ runner.workspace }}')"
+        cmake -S . -B "$workspace/build" -A x64 \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake" \
+          -DPython_EXECUTABLE="$(cygpath -m "$(python -c 'import sys; print(sys.executable)')")" \
+          -DOMPL_BUILD_DEMOS=OFF \
+          -DVAMP_PORTABLE_BUILD=ON \
+          -DMACHINE_SPEED_FACTOR=5.0 \
+          -DCMAKE_INSTALL_PREFIX="$workspace/install" \
+          -DOMPL_PYTHON_INSTALL_PREFIX="$workspace/install/python"
+        cmake --build "$workspace/build" --config Release --parallel ${{ steps.parallelism.outputs.jobs }}
+        cmake --install "$workspace/build" --config Release
+        ctest --test-dir "$workspace/build" -C Release --output-on-failure
 
     - name: Run Python tests (python install dir)
       env:
@@ -103,8 +104,13 @@ jobs:
         pytest tests/pytests --ignore=tests/pytests/deprecated
 
     - name: Install python wheel (scikit-build)
+      shell: bash
       run: |
-        pip install ./py-bindings
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          pip install ./py-bindings -C cmake.define.CMAKE_TOOLCHAIN_FILE="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/scripts/buildsystems/vcpkg.cmake"
+        else
+          pip install ./py-bindings
+        fi
 
     - name: Run Python tests (scikit-build)
       run: |
