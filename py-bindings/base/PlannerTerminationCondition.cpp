@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "ompl/base/PlannerTerminationCondition.h"
+#include "ompl/base/terminationconditions/IterationTerminationCondition.h"
 #include "ompl/base/SpaceInformation.h"
 #include "ompl/util/Time.h"
 #include "init.h"
@@ -19,6 +20,9 @@ void ompl::binding::base::init_PlannerTerminationCondition(nb::module_ &m)
     nb::class_<ob::PlannerTerminationCondition>(m, "PlannerTerminationCondition")
         .def(nb::init<const std::function<bool()> &>(), nb::arg("fn"))
         .def(nb::init<const std::function<bool()> &, double>(), nb::arg("fn"), nb::arg("period"))
+        .def(
+            "__init__", [](ob::PlannerTerminationCondition *self, ob::IterationTerminationCondition &condition)
+            { new (self) ob::PlannerTerminationCondition(condition); }, nb::arg("condition"))
         .def("__call__", &ob::PlannerTerminationCondition::operator())
         .def("terminate", &ob::PlannerTerminationCondition::terminate)
         .def("eval", &ob::PlannerTerminationCondition::eval);
