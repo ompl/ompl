@@ -38,7 +38,6 @@ void ompl::binding::base::initSpaces_TimeStateSpace(nb::module_ &m)
         .def("equalStates", &ompl::base::TimeStateSpace::equalStates)
         .def("interpolate", &ompl::base::TimeStateSpace::interpolate)
         .def("allocDefaultStateSampler", &ompl::base::TimeStateSpace::allocDefaultStateSampler)
-        .def("allocState", &ompl::base::TimeStateSpace::allocState)
         .def("getValueAddressAtIndex", &ompl::base::TimeStateSpace::getValueAddressAtIndex)
         .def(
             "printState", [](const ompl::base::TimeStateSpace &ss, const ompl::base::State *state)

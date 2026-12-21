@@ -37,7 +37,6 @@ void ompl::binding::base::initSpaces_DiscreteStateSpace(nb::module_ &m)
         .def("equalStates", &ompl::base::DiscreteStateSpace::equalStates)
         .def("interpolate", &ompl::base::DiscreteStateSpace::interpolate)
         .def("allocDefaultStateSampler", &ompl::base::DiscreteStateSpace::allocDefaultStateSampler)
-        .def("allocState", &ompl::base::DiscreteStateSpace::allocState)
         .def(
             "printState", [](const ompl::base::DiscreteStateSpace &ds, const ompl::base::State *state)
             { ds.printState(state, std::cout); }, nb::arg("state"), "Print the state to standard output")

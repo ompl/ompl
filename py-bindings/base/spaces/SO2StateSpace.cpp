@@ -38,7 +38,6 @@ void ompl::binding::base::initSpaces_SO2StateSpace(nb::module_ &m)
         .def("equalStates", &ompl::base::SO2StateSpace::equalStates)
         .def("interpolate", &ompl::base::SO2StateSpace::interpolate)
         .def("allocDefaultStateSampler", &ompl::base::SO2StateSpace::allocDefaultStateSampler)
-        .def("allocState", &ompl::base::SO2StateSpace::allocState)
         .def(
             "printState", [](const ompl::base::SO2StateSpace &ss, const ompl::base::State *state)
             { ss.printState(state, std::cout); }, nb::arg("state"))

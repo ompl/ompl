@@ -28,8 +28,7 @@ void ompl::binding::base::initSpaces_DubinsStateSpace(nb::module_ &m)
         .def("isMetricSpace", &ob::DubinsStateSpace::isMetricSpace)
         .def("hasSymmetricDistance", &ob::DubinsStateSpace::hasSymmetricDistance)
         .def("hasSymmetricInterpolate", &ob::DubinsStateSpace::hasSymmetricInterpolate)
-        .def("validSegmentCount", &ob::DubinsStateSpace::validSegmentCount)
-        .def("allocState", &ob::DubinsStateSpace::allocState);
+        .def("validSegmentCount", &ob::DubinsStateSpace::validSegmentCount);
 
     nb::class_<ob::DubinsMotionValidator<ob::DubinsStateSpace>, ob::MotionValidator>(m, "DubinsMotionValidator")
         .def(nb::init<ob::SpaceInformation *>());

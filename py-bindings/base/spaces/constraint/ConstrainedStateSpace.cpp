@@ -83,7 +83,6 @@ void ompl::binding::base::initSpacesConstraint_ConstrainedStateSpace(nb::module_
         .def("setSpaceInformation", &ob::ConstrainedStateSpace::setSpaceInformation, nb::arg("si"))
         .def("setup", &ob::ConstrainedStateSpace::setup)
         .def("clear", &ob::ConstrainedStateSpace::clear)
-        .def("allocState", &ob::ConstrainedStateSpace::allocState)
         .def("constrainedSanityChecks", &ob::ConstrainedStateSpace::constrainedSanityChecks, nb::arg("flags"))
         .def("sanityChecks", &ob::ConstrainedStateSpace::sanityChecks)
         .def("validSegmentCount", &ob::ConstrainedStateSpace::validSegmentCount, nb::arg("s1"), nb::arg("s2"))

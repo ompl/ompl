@@ -46,7 +46,6 @@ void ompl::binding::base::initSpaces_OwenStateSpace(nb::module_ &m)
         .def("hasSymmetricDistance", &ob::OwenStateSpace::hasSymmetricDistance)
         .def("hasSymmetricInterpolate", &ob::OwenStateSpace::hasSymmetricInterpolate)
         .def("validSegmentCount", &ob::OwenStateSpace::validSegmentCount)
-        .def("allocState", &ob::OwenStateSpace::allocState)
         .def("registerProjections", &ob::OwenStateSpace::registerProjections);
 
     nb::class_<ob::Dubins3DMotionValidator<ob::OwenStateSpace>, ob::MotionValidator>(m, "OwenMotionValidator")
