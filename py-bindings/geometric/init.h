@@ -10,6 +10,10 @@ namespace ompl::binding::geometric
     void initPlannersRrt_InformedRRTstar(nanobind::module_ &m);
     void initPlannersRrt_SORRTstar(nanobind::module_ &m);
     void initPlannersRrt_AORRTC(nanobind::module_ &m);
+    void initPlannersRrt_TRRT(nanobind::module_ &m);
+    void initPlannersRrt_BiTRRT(nanobind::module_ &m);
+    void initPlannersRrt_TRRTstar(nanobind::module_ &m);
+    void initPlannersRrt_ATRRT(nanobind::module_ &m);
     void initPlannersInformedtrees_BITstar(nanobind::module_ &m);
     void initPlannersFmt_FMT(nanobind::module_ &m);
     void initPlannersFmt_BFMT(nanobind::module_ &m);

@@ -93,6 +93,10 @@ NB_MODULE(_ompl, m)
     ompl::binding::geometric::initPlannersRrt_InformedRRTstar(geometric);
     ompl::binding::geometric::initPlannersRrt_SORRTstar(geometric);
     ompl::binding::geometric::initPlannersRrt_AORRTC(geometric);
+    ompl::binding::geometric::initPlannersRrt_TRRT(geometric);
+    ompl::binding::geometric::initPlannersRrt_BiTRRT(geometric);
+    ompl::binding::geometric::initPlannersRrt_TRRTstar(geometric);
+    ompl::binding::geometric::initPlannersRrt_ATRRT(geometric);
     ompl::binding::geometric::initPlannersInformedtrees_BITstar(geometric);
     ompl::binding::geometric::initPlannersFmt_FMT(geometric);
     ompl::binding::geometric::initPlannersFmt_BFMT(geometric);
