@@ -252,8 +252,8 @@ bool ompl::geometric::PathSimplifier::ropeShortcutPath(PathGeometric &path, doub
                             si->freeState(states[k]);
                     states.erase(states.begin() + i + 1, states.begin() + j);
 
-                    // Add intermediate states between i and j
-                    double dist = si->distance(states[i], states[j]);
+                    // Add intermediate states between i and (i + 1)
+                    double dist = si->distance(states[i], states[i + 1]);
                     if (dist > delta)
                     {
                         std::size_t numIntermediateStates = (int)(floor(dist / delta));
